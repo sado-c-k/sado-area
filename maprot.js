@@ -199,12 +199,12 @@
         listen(true);
         updateUi();
         if (sensorTimer) clearTimeout(sensorTimer);
-        sensorTimer = setTimeout(function() {
+        sensorTimer = setTimeout(function() {   /* Androidでは、方位センサーの最初の値が届くまで数秒かかることがあるので、長めに待つ */
           if (!gotSensor) {
             stopFollow();
             showHint('この端末・ブラウザでは、方位センサーを使えません。2本指で地図をひねると回転できます。', 'error', 5000);
           }
-        }, 2500);
+        }, 6000);
       }
 
       /* ---- 2本指の回転（拡大・縮小のときに、間違えて回らないように「余裕」を持たせる） ---- */

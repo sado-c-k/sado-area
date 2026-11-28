@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v116'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v117'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -409,6 +409,19 @@
       frameLayer.addLayer(poly);
     });
   }
+  // 選んだ区域の外側を覆う(区域の形に穴をあけた、大きな面)。色と濃さは画面モード(ライト・ダーク・航空写真)に合わせて style.css で決める
+  function outerRings(g) { if (!g) return []; if (g.type === 'Polygon') return g.coordinates.length ? [ringToLatLngs(g.coordinates[0])] : []; if (g.type === 'MultiPolygon') return g.coordinates.filter(function (p) { return p.length; }).map(function (p) { return ringToLatLngs(p[0]); }); return []; }
+  function addVeil(geoms) {
+    var holes = []; (geoms || []).forEach(function (g) { holes = holes.concat(outerRings(g)); }); if (!holes.length || !frameLayer) return;
+    ensureHatch();
+    frameLayer.addLayer(L.polygon([[[20, 115], [50, 115], [50, 160], [20, 160]]].concat(holes), { stroke: false, fill: true, fillColor: '#ffffff', fillOpacity: 0.55, interactive: false, className: 'sado-veil' }));
+  }
+  function ensureHatch() { // しま模様(同じ大きな区域の中の、選んでいない小さな区域に使う)
+    if (document.getElementById('sadoHatch')) return;
+    var d = document.createElement('div'); d.setAttribute('aria-hidden', 'true'); d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    d.innerHTML = '<svg width="0" height="0" focusable="false"><defs><pattern id="sadoHatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)"><rect class="hb" width="9" height="9"></rect><line class="hl" x1="0" y1="0" x2="0" y2="9"></line></pattern></defs></svg>';
+    document.body.appendChild(d);
+  }
   // 枠を描き直すと、建物の丸より手前に重なってタップを受け止めてしまうので、描いたあとに丸を最前面へ戻す
   function drawFrames() { drawFrames0(); if (bLayer) bLayer.eachLayer(function (l) { if (l.bringToFront) l.bringToFront(); }); }
   function drawFrames0() {
@@ -434,9 +447,11 @@
     }
     if (S.cur && !S.edit) { // 区域を選んでいる間は、選んだ区域の枠だけを出す(親区域なら、親の枠と中の小さな区域の枠)
       if (S.merged) { // 大きな区域: 中の小さな区域の枠を出し、押した区域を選ぶ(選んだ区域は濃く、ほかは薄く)
-        frameFeatures().forEach(function (f) {
-          if ((S.kids || []).indexOf(f.areaId) < 0) return; var sel = f.areaId === S.sub, k = areaById(f.areaId), id = f.areaId;
-          var kfs = frameStyle(k || {}), poly = L.polygon(geomToLatLngs(f.geometry), { color: kfs.color, weight: sel ? 3 : 2, dashArray: sel ? null : '6 5', fillOpacity: sel ? 0.02 : 0.08, opacity: sel ? 1 : 0.7 });
+        var pg = parentFrameList().filter(function (f) { return f.areaId === S.cur; })[0], kf = frameFeatures().filter(function (f) { return (S.kids || []).indexOf(f.areaId) >= 0; });
+        addVeil(pg ? [pg.geometry] : kf.map(function (f) { return f.geometry; })); // 大きな区域の外を薄く覆う
+        kf.forEach(function (f) {
+          var sel = f.areaId === S.sub, k = areaById(f.areaId), id = f.areaId, other = !!S.sub && !sel; // other: 同じ大きな区域の中の、選んでいない小さな区域(しま模様で覆う)
+          var kfs = frameStyle(k || {}), poly = L.polygon(geomToLatLngs(f.geometry), { color: kfs.color, weight: sel ? 3 : 2, dashArray: sel ? null : '6 5', fillOpacity: sel ? 0.02 : 0.08, opacity: sel ? 1 : 0.7, className: other ? 'kid-other' : undefined });
           if (k && !sel && map.getZoom() >= FRAME_PARENT_BELOW) poly.bindTooltip(k.areaName, { permanent: true, direction: 'center', className: lbCls(k.inUse, k.assigned, k) });
           poly.on('click', function () { selectKid(id); }); frameLayer.addLayer(poly);
         });
@@ -444,6 +459,7 @@
         return;
       }
       var ids = {}; ids[S.cur] = 1;
+      addVeil(frameFeatures().filter(function (f) { return ids[f.areaId]; }).map(function (f) { return f.geometry; })); // 選んだ区域の外を薄く覆う
       frameFeatures().forEach(function (f) { if (ids[f.areaId]) { var g = f.geometry, rings = g && g.type === 'MultiPolygon' ? [].concat.apply([], g.coordinates.map(function (p) { return p.map(ringToLatLngs); })) : geomToLatLngs(g); frameLayer.addLayer(L.polyline(rings, { color: '#188038', weight: 3, dashArray: '8 5', interactive: false })); } });
       return;
     }
@@ -576,6 +592,7 @@
     if (!S.merged || S.sub === id) return; var k = areaById(id); S.sub = id; closeSheet(true); drawFrames(); drawBuildings(false); updateTitle(); fitArea([id]);
     if (k) toast(k.areaName + ' を選びました。' + (k.canEdit ? '' : '(見るだけ)'), 2500);
   }
+  SADO.selectKid = selectKid; SADO.bShapes = function () { return bShapes; };
   function clearArea() { S.merged = false; S.sub = null; S.cur = null; closeSheet(true); if (bLayer) bLayer.clearLayers(); drawFrames(); updateTitle(); if (SADO.onAreaShown) SADO.onAreaShown(); }
   SADO.clearArea = clearArea;
   function updateTitle() {
@@ -679,6 +696,7 @@
     var geo = S.geo[S.cur], feat = {}, bounds = null, direct = houseMode() !== 'sheet';
     if (geo && geo.features) geo.features.forEach(function (f) { feat[f.properties.uuid2] = f; });
     d.buildings.forEach(function (b) {
+      if (S.merged && S.sub && !S.edit && b.areaId !== S.sub) return; // 大きな区域の中で小さな区域を選んでいるときは、その区域の建物(訪問の記録)だけを出す
       var f = feat[b.buildingId], shape = null, st = buildingStyle(b.areaId || S.cur, b), apt = isApt(b.areaId || S.cur, b), pinned = hasRoomInfo(b.areaId || S.cur, b), ed = !!(S.edit && SADO.editMarker), pin = null;
       var hasPt = b.lat != null && b.lng != null;
       if (f) shape = L.polygon(geomToLatLngs(f.geometry), st);
@@ -874,14 +892,17 @@
   // 端末の向き(方位)を、傾きを考慮して求める。端末をほぼ水平に持っているときは「画面の上」の向き、立てて持っている
   // (歩きながら画面を見ている)ときは「背面が向いている方向=進む方向」。立てて横向き(折りたたみ端末など)でも向きがずれない
   SADO.headingFrom = function (e, angOverride) {
-    var ang = angOverride != null ? angOverride : (window.screen && screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : 0);
+    var ang = angOverride != null ? angOverride : (window.screen && screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0));
     if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) return (e.webkitCompassHeading + ang + 360) % 360;
-    if (e.alpha == null || !(e.absolute === true || e.type === 'deviceorientationabsolute')) return null;
-    var d = Math.PI / 180, a = e.alpha * d, b = (e.beta || 0) * d, g = (e.gamma || 0) * d, cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
-    var zx = cA * sG + sA * sB * cG, zy = sA * sG - cA * sB * cG, zz = cB * cG; // 画面から手前へ向かう軸(東・北・上)
-    var h;
-    if (Math.abs(zz) < 0.7) h = Math.atan2(-zx, -zy) / d; // 立てて持っている: 背面が向く方向
-    else h = Math.atan2(-sA * cB, cA * cB) / d + ang; // 水平に近い: 画面の上の向き(画面の回転分を足す)
+    if (e.alpha == null || !isFinite(e.alpha) || !(e.absolute === true || e.type === 'deviceorientationabsolute')) return null;
+    var d = Math.PI / 180, a = e.alpha * d, b = (e.beta || 0) * d, g = (e.gamma || 0) * d, cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g), r = ang * d, cR = Math.cos(r), sR = Math.sin(r);
+    // 端末の軸を、東・北の成分で表す(x: 端末の右、y: 端末の上、z: 画面から手前)
+    var xe = cA * cG - sA * sB * sG, xn = sA * cG + cA * sB * sG, ye = -sA * cB, yn = cA * cB, ze = cA * sG + sA * sB * cG, zn = sA * sG - cA * sB * cG;
+    // 「画面の上」の向き(横持ちなら、画面の回転分だけずらした軸)と「背面が向く方向」を足し合わせる。水平なら前者、立てると後者が効き、
+    // 途中の角度でも向きが飛ばない(以前は45度くらいの傾きで2つの計算を切り替えていたため、持ち方によって向きが揺れた)
+    var ve = (ye * cR + xe * sR) - ze, vn = (yn * cR + xn * sR) - zn;
+    if (ve * ve + vn * vn < 1e-4) return null; // 真上・真下を向けているなど、向きが決まらない
+    var h = Math.atan2(ve, vn) / d;
     return (h % 360 + 360) % 360;
   };
   function locOrient(e) {
@@ -1223,7 +1244,7 @@
   // ---------- 地図タイルの事前保存(地理院タイルのみ) ----------
   function lonToX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
   function latToY(lat, z) { var r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z)); }
-  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v116: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
+  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v117: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
   function tileDone() { try { return JSON.parse(localStorage.getItem('sado-tiles-done') || '{}'); } catch (e) { return {}; } }
   function tileMark(key) { var d = tileDone(); d[key] = Date.now(); try { localStorage.setItem('sado-tiles-done', JSON.stringify(d)); } catch (e) {} }
   var tileRT = null; function tileRender() { if (tileRT) return; tileRT = setTimeout(function () { tileRT = null; if ($('#home').classList.contains('hidden')) return;

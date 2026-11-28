@@ -781,3 +781,14 @@ details.gd[open]>summary::before{transform:rotate(90deg)}
 /* v114: 地図以外(メニュー・ボタンなど)の上で2本指で広げても、画面全体が拡大・縮小しないようにする。縦横のスクロールはできる。地図は Leaflet が自分で拡大する */
 html,body{touch-action:pan-x pan-y}
 .leaflet-container{touch-action:none}
+/* v117: 選んだ区域の外を覆う面(ライトは白く、ダーク・航空写真は暗く)と、同じ大きな区域の中の、選んでいない小さな区域のしま模様 */
+.sado-veil{fill:#ffffff;fill-opacity:.58}
+html[data-theme="dark"] .sado-veil{fill:#000000;fill-opacity:.5}
+html[data-sat="1"] .sado-veil{fill:#000000;fill-opacity:.45}
+.kid-other{fill:url(#sadoHatch);fill-opacity:1}
+#sadoHatch .hb{fill:#ffffff;fill-opacity:.3}
+#sadoHatch .hl{stroke:#5f6368;stroke-opacity:.4;stroke-width:1.6}
+html[data-theme="dark"] #sadoHatch .hb{fill:#000000;fill-opacity:.25}
+html[data-theme="dark"] #sadoHatch .hl{stroke:#bdc1c6;stroke-opacity:.35}
+html[data-sat="1"] #sadoHatch .hb{fill:#000000;fill-opacity:.2}
+html[data-sat="1"] #sadoHatch .hl{stroke:#ffffff;stroke-opacity:.45}
