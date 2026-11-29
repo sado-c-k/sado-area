@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v117'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v119'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -97,7 +97,13 @@
     var th = p.theme || 'auto', dark = th === 'dark' || (th === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   }
-  function getPrefs() { try { return JSON.parse(localStorage.getItem('sado-prefs') || '{}'); } catch (e) { return {}; } }
+  // 端末の好み(文字の大きさ・テーマなど)。中身が変わっていなければ、読み直し(JSONの解析)をしない。呼んだ側が書き換えても困らないよう、写しを返す
+  var prefC = { raw: null, obj: {} };
+  function getPrefs() {
+    var raw = '{}'; try { raw = localStorage.getItem('sado-prefs') || '{}'; } catch (e) {}
+    if (raw !== prefC.raw) { var o = {}; try { o = JSON.parse(raw) || {}; } catch (e) { o = {}; } prefC = { raw: raw, obj: o }; }
+    var c = {}, k; for (k in prefC.obj) c[k] = prefC.obj[k]; return c;
+  }
   var SYNC_PREFS = { font: 1, theme: 1, ui: 1, input: 1, houseTap: 1, onlyMine: 1 };
   function setPref(k, v) {
     var p = getPrefs(); p[k] = v; try { localStorage.setItem('sado-prefs', JSON.stringify(p)); } catch (e) {} applyPrefs(p);
@@ -115,7 +121,7 @@
       toast('キャッシュを削除しています…', 8000);
       var jobs = []; try { localStorage.removeItem('sado-tiles-done'); localStorage.removeItem('sado-logo-cache'); } catch (e) {}
       if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches['delete'](k); })); }));
-      jobs.push(idb.clear('area'), idb.clear('geo'), idb.del('kv', 'bootstrap'), idb.del('kv', 'frames'), idb.del('kv', 'pub'));
+      jobs.push(idb.clear('area'), idb.clear('geo'), idb.del('kv', 'bootstrap'), idb.del('kv', 'frames'), idb.del('kv', 'pub')); try { localStorage.removeItem('sado-fsig-frames'); localStorage.removeItem('sado-fsig-frames2'); } catch (e) {}
       if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
       Promise.all(jobs.map(function (j) { return Promise.resolve(j)['catch'](function () {}); })).then(function () { location.reload(); });
     };
@@ -234,7 +240,14 @@
     Promise.all([next(), next(), next()]).then(function () { S.pf = false; });
   }
   function sessionExpired() { toast('ログインの有効期限が切れました。未送信の記録は端末に残っています。'); S.token = null; idb.del('kv', 'session').then(function () { showLogin(); }); }
-  function areaById(id) { for (var i = 0; i < S.areas.length; i++) if (S.areas[i].areaId === id) return S.areas[i]; return null; }
+  // 区域をIDで探す。毎回すべての区域を順に見ると遅いので、IDと位置の対応表を作っておき、表が古くなっていたら作り直す
+  var aIdx = { arr: null, m: {} };
+  function areaById(id) {
+    var L0 = S.areas || [], i = aIdx.arr === L0 ? aIdx.m[id] : undefined;
+    if (i !== undefined && L0[i] && L0[i].areaId === id) return L0[i];
+    for (var j = 0; j < L0.length; j++) if (L0[j].areaId === id) { var m = {}; for (var q = 0; q < L0.length; q++) m[L0[q].areaId] = q; aIdx = { arr: L0, m: m }; return L0[j]; }
+    return null;
+  }
   function statusList() { var l = (S.settings && S.settings.statusList); if (l) { if (!l._n) { l = l.map(function (x) { var y = {}; for (var k in x) y[k] = x[k]; y.label = String(x.label || '').replace(/^留守[(（]1回目[)）]$/, '留守1').replace(/^留守[(（]2回目[)）]$/, '留守2'); return y; }); l._n = 1; S.settings.statusList = l; } return l; } return [{ id: 'unvisited', label: '未訪問', visited: false, done: false }, { id: 'met', label: '会えた', visited: true, done: true }]; }
   // ---------- 動作設定の反映(訪問状況の色・入力スタイル・ピンの影など) ----------
   var DEF_COL = { unvisited: '#9aa0a6', met: '#188038', absent1: '#ef6c00', absent2: '#c2410c', vacant: '#6b7280' };
@@ -305,19 +318,24 @@
       try {
         map.invalidateSize(false);
         if (String(st.mapInitMode) === 'custom' && isFinite(st.mapLat) && isFinite(st.mapLng) && st.mapLat && st.mapLng) { map.setView([Number(st.mapLat), Number(st.mapLng)], Number(st.mapZoom) || 13, { animate: false }); return; }
-        var b = null; frameFeatures().forEach(function (f) { try { var bb = L.polygon(geomToLatLngs(f.geometry)).getBounds(); b = b ? b.extend(bb) : bb; } catch (e) {} });
+        var b = allFramesBounds();
         if (!b || !b.isValid()) b = L.latLngBounds([[37.78, 138.18], [38.36, 138.60]]);
         map.fitBounds(b, { animate: false, padding: [6, 6] });
       } catch (e) {}
     };
     S.fitInit(); setTimeout(S.fitInit, 300); setTimeout(S.fitInit, 1200);
     try { map.getContainer().addEventListener('pointerdown', function () { userMoved = true; }, { once: true }); } catch (e) {}
-    map.on('zoomend', function () { syncLabels(); ringSync(); if (!S.edit && (!S.cur || S.merged)) drawFrames(); });
+    // 拡大・縮小のたびに全部を作り直さない: ピンの絵と建物名は拡大率16の境目、区域の枠は14・15の境目をまたいだときだけ作り直す
+    map.on('zoomend', function () { if (pinZoomKey() !== lastPinKey) syncLabels(); ringSync(); if (!S.edit && (!S.cur || S.merged) && frameZoomKey() !== lastFrameKey) drawFrames(); });
+    map.on('moveend', frameLabelsSync);
     map.on('dragstart', function () { if (loc.follow) { loc.follow = false; locUi(); } });
     map.on('zoomstart', function () { if (loc.follow) { loc.follow = false; locUi(); } });
     try { if (SADO.MapRot) SADO.MapRot.init(); } catch (e) { console.warn('rot init', e); }
-    var td = tileDef(effSrc()); markSat(td); tileLayer = L.tileLayer(td.url, td.opt).addTo(map);
+    var td = tileDef(effSrc()); markSat(td); td.opt.updateWhenZooming = false; /* 拡大・縮小の途中の段階の地図画像は読みに行かない(通信と描画を減らす) */ tileLayer = L.tileLayer(td.url, td.opt).addTo(map);
     try { if (L.control && L.control.zoom) L.control.zoom({ position: 'bottomleft', zoomInTitle: '拡大', zoomOutTitle: '縮小' }).addTo(map); } catch (e) {}
+    try { // 区域の枠の専用の層(建物の層より下)。回転しても隅が欠けないよう、ふだんの層と同じ余白で描く
+      if (map.createPane && L.svg) { map.createPane('sadoFrames'); map.getPane('sadoFrames').style.zIndex = 350; var rp = map.options.renderer && map.options.renderer.options && map.options.renderer.options.padding; frameRenderer = L.svg({ pane: 'sadoFrames', padding: rp || 0.1 }); }
+    } catch (e) { frameRenderer = null; }
     frameLayer = L.layerGroup().addTo(map); bLayer = L.layerGroup().addTo(map);
     SADO.map = map;
   }
@@ -326,15 +344,34 @@
     if (cfg('mapProgressMode', 'simple') === 'off') h = dot('#1a73e8', '未訪問'); else statusList().forEach(function (x) { h += dot(stColor(x), esc(x.label)); }); // 動作設定の「訪問状況の選択肢」を、その順番と色で
     $('#legend').innerHTML = h + dot('#ca8a04', '注意', true) + dot('#b91c1c', '拒否', true);
   }
+  // 全区域が入る範囲(起動時の位置合わせに使う)。枠の図形を作らず、座標から直接求める。同じ枠データなら計算し直さない
+  var afb = { src: null, n: -1, b: null };
+  function allFramesBounds() {
+    var ff = frameFeatures(); if (afb.src === S.frames && afb.n === ff.length && afb.b) return afb.b;
+    var s0 = 90, w0 = 180, n0 = -90, e0 = -180, any = false;
+    var walk = function (c) { if (typeof c[0] === 'number') { if (c[1] < s0) s0 = c[1]; if (c[1] > n0) n0 = c[1]; if (c[0] < w0) w0 = c[0]; if (c[0] > e0) e0 = c[0]; any = true; } else for (var i = 0; i < c.length; i++) walk(c[i]); };
+    ff.forEach(function (f) { try { if (f.geometry && f.geometry.coordinates) walk(f.geometry.coordinates); } catch (e) {} });
+    afb = { src: S.frames, n: ff.length, b: any ? L.latLngBounds([s0, w0], [n0, e0]) : null }; return afb.b;
+  }
+  // 枠データ(区域・大きな区域)は、中身が前回と同じなら、保存し直さず、描き直さない(起動のたびの無駄な処理を減らす)
+  function textSig(t) { var h = 5381, i = 0, n = t.length; for (; i < n; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return n + ':' + h; }
+  function fetchFrames(name, key, cur, apply) {
+    return fetch((CFG.geoBase || 'data/') + name).then(function (r) { if (!r.ok) throw new Error('x'); return r.text(); }).then(function (t) {
+      var sig = textSig(t), sk = 'sado-fsig-' + key, old = null; try { old = localStorage.getItem(sk); } catch (e) {}
+      if (cur && old === sig) return; // 前回と同じ
+      var g = JSON.parse(t); idb.set('kv', key, g); try { localStorage.setItem(sk, sig); } catch (e) {} apply(g);
+    })['catch'](function () {});
+  }
   function loadFrames() {
     var show = function (g) { S.frames = g; drawFrames(); if (S.fitInit) S.fitInit(); };
     if (S.frames) show(S.frames);
-    fetch((CFG.geoBase || 'data/') + 'areas.geojson').then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); }).then(function (g) { idb.set('kv', 'frames', g); show(g); })['catch'](function () {});
+    fetchFrames('areas.geojson', 'frames', S.frames, show);
   }
   // 大きな区域の枠(data/areas_parent.geojson。あれば使う)。なければ、小さな区域の枠から代わりの表示をする
   function loadParentFrames() {
-    idb.get('kv', 'frames2').then(function (g) { if (g && !S.frames2) { S.frames2 = g; drawFrames(); } }, function () {});
-    fetch((CFG.geoBase || 'data/') + 'areas_parent.geojson').then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); }).then(function (g) { idb.set('kv', 'frames2', g); S.frames2 = g; drawFrames(); })['catch'](function () {});
+    idb.get('kv', 'frames2').then(function (g) { if (g && !S.frames2) { S.frames2 = g; drawFrames(); } return g; }, function () { return null; }).then(function (g0) {
+      fetchFrames('areas_parent.geojson', 'frames2', g0 || S.frames2, function (g) { S.frames2 = g; drawFrames(); });
+    });
   }
   var FRAME_PARENT_LABEL = 14; // 大きな区域の名前は、これ以上拡大してから出す。小さな区域の名前は FRAME_PARENT_BELOW 以上で出す
   var FRAME_PARENT_BELOW = 15; // 地図の縮尺がこれより小さい(引いている)ときは、大きな区域の枠だけを出す
@@ -400,21 +437,50 @@
     var el = document.getElementById('catStyle'); if (!el) { el = document.createElement('style'); el.id = 'catStyle'; document.head.appendChild(el); } el.textContent = css;
   }
   function parentOutline(withLabel, onlyId) {
+    var C = frameCtx();
     parentFrameList().forEach(function (f) {
       if (onlyId && f.areaId !== onlyId) return;
-      var p = areaById(f.areaId), kids = S.areas.filter(function (a) { return !a.isParent && a.parentId === f.areaId && mapAreas().indexOf(a) >= 0; }); if (!kids.length) return;
-      if (!onlyId && !S.edit && p && !frameShown(p)) return; // 右下のスイッチで消した種類の、大きな区域の枠も消す
-      var poly = L.polygon(geomToLatLngs(f.geometry), { color: kids.some(function (k) { return k.inUse; }) ? cfg('frameColorUse', '#188038') : catColor(p || {}), weight: 4, fill: false, interactive: false });
-      if (withLabel && p && map.getZoom() >= FRAME_PARENT_LABEL) poly.bindTooltip(p.areaName, { permanent: true, direction: 'center', offset: [0, -16], className: lbCls(kids.some(function (k) { return k.inUse; }), true, p) + ' parent-label' });
+      var p = C.byId[f.areaId], kids = C.kidsOf[f.areaId] || []; if (!kids.length) return;
+      if (!onlyId && !S.edit && p && !C.shown(p)) return; // 右下のスイッチで消した種類の、大きな区域の枠も消す
+      var use = kids.some(function (k) { return k.inUse; }), poly = L.polygon(geomToLatLngs(f.geometry), fopt({ color: use ? cfg('frameColorUse', '#188038') : catColor(p || {}), weight: 4, fill: false, interactive: false }));
+      if (withLabel && p && map.getZoom() >= FRAME_PARENT_LABEL) flabel(poly, p.areaName, { permanent: true, direction: 'center', offset: [0, -16], className: lbCls(use, true, p) + ' parent-label' });
       frameLayer.addLayer(poly);
     });
   }
+  // 枠を描く間だけ使う下準備(区域の表・地図に出す区域・大きな区域ごとの小さな区域・右下のスイッチ)。区域ごとに全区域を探し直さないため
+  var FC = null;
+  function frameCtx() {
+    if (FC) return FC;
+    var byId = {}, inMap = {}, kidsOf = {}, pr = getPrefs(), cn = {};
+    S.areas.forEach(function (a) { byId[a.areaId] = a; });
+    mapAreas().forEach(function (a) { inMap[a.areaId] = 1; if (a.parentId) (kidsOf[a.parentId] = kidsOf[a.parentId] || []).push(a); });
+    return { byId: byId, inMap: inMap, kidsOf: kidsOf, shown: function (a) { var k = a.areaId || ''; if (!(k in cn)) cn[k] = pr['frc_' + catName(a)] !== '0'; return cn[k]; } };
+  }
+  // 区域の枠は、建物より下の専用の層に描く(建物の丸を毎回手前へ並べ直さなくてよい)。引いて見たときに線を少し簡略化する
+  var frameRenderer = null;
+  function fopt(o) { if (frameRenderer) o.renderer = frameRenderer; if (o.smoothFactor == null) o.smoothFactor = 1.5; return o; }
+  // 区域名の札は、画面の中(と、そのまわり)の区域だけに付ける。地図を動かし終えたら付け直す
+  var frameLbls = [];
+  function flabel(poly, text, opt) { poly._lb = [text, opt]; frameLbls.push(poly); }
+  function frameLabelsSync() {
+    if (!map || !frameLbls.length) return; var vb = null; try { if (map.getBounds) vb = map.getBounds().pad(0.6); } catch (e) { vb = null; }
+    frameLbls.forEach(function (p) {
+      if (!p._lb) return; var vis = true;
+      if (vb) { try { if (!p._bb) p._bb = p.getBounds(); vis = vb.intersects(p._bb); } catch (e) { vis = true; } }
+      var has = !!(p.getTooltip && p.getTooltip());
+      if (vis && !has) p.bindTooltip(p._lb[0], p._lb[1]); else if (!vis && has && p.unbindTooltip) p.unbindTooltip();
+    });
+  }
+  SADO.frameLabelCount = function () { return frameLbls.filter(function (p) { return !!(p.getTooltip && p.getTooltip()); }).length; }; // 動作確認用
+  // 枠の見た目が変わる拡大率の境目(大きな区域の名前: 14、小さな区域の枠と名前: 15)。この区切りが変わったときだけ枠を描き直す
+  var lastFrameKey = null;
+  function frameZoomKey() { var z = map ? map.getZoom() : 0; return z < FRAME_PARENT_LABEL ? 0 : (z < FRAME_PARENT_BELOW ? 1 : 2); }
   // 選んだ区域の外側を覆う(区域の形に穴をあけた、大きな面)。色と濃さは画面モード(ライト・ダーク・航空写真)に合わせて style.css で決める
   function outerRings(g) { if (!g) return []; if (g.type === 'Polygon') return g.coordinates.length ? [ringToLatLngs(g.coordinates[0])] : []; if (g.type === 'MultiPolygon') return g.coordinates.filter(function (p) { return p.length; }).map(function (p) { return ringToLatLngs(p[0]); }); return []; }
   function addVeil(geoms) {
     var holes = []; (geoms || []).forEach(function (g) { holes = holes.concat(outerRings(g)); }); if (!holes.length || !frameLayer) return;
     ensureHatch();
-    frameLayer.addLayer(L.polygon([[[20, 115], [50, 115], [50, 160], [20, 160]]].concat(holes), { stroke: false, fill: true, fillColor: '#ffffff', fillOpacity: 0.55, interactive: false, className: 'sado-veil' }));
+    frameLayer.addLayer(L.polygon([[[20, 115], [50, 115], [50, 160], [20, 160]]].concat(holes), fopt({ stroke: false, fill: true, fillColor: '#ffffff', fillOpacity: 0.55, interactive: false, className: 'sado-veil' })));
   }
   function ensureHatch() { // しま模様(同じ大きな区域の中の、選んでいない小さな区域に使う)
     if (document.getElementById('sadoHatch')) return;
@@ -422,24 +488,30 @@
     d.innerHTML = '<svg width="0" height="0" focusable="false"><defs><pattern id="sadoHatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)"><rect class="hb" width="9" height="9"></rect><line class="hl" x1="0" y1="0" x2="0" y2="9"></line></pattern></defs></svg>';
     document.body.appendChild(d);
   }
-  // 枠を描き直すと、建物の丸より手前に重なってタップを受け止めてしまうので、描いたあとに丸を最前面へ戻す
-  function drawFrames() { drawFrames0(); if (bLayer) bLayer.eachLayer(function (l) { if (l.bringToFront) l.bringToFront(); }); }
+  // 枠は建物より下の層にあるので、描き直しても建物の丸を手前へ並べ直す必要はない(専用の層が使えないときだけ並べ直す)
+  function drawFrames() {
+    FC = null; FC = frameCtx(); frameLbls = [];
+    try { drawFrames0(); } finally { FC = null; }
+    frameLabelsSync();
+    if (!frameRenderer && bLayer) bLayer.eachLayer(function (l) { if (l.bringToFront) l.bringToFront(); });
+  }
   function drawFrames0() {
-    if (!frameLayer) return; frameLayer.clearLayers();
+    if (!frameLayer) return; frameLayer.clearLayers(); lastFrameKey = frameZoomKey();
+    var C = FC || frameCtx();
     if (!S.cur && !S.edit && map && map.getZoom() < FRAME_PARENT_BELOW) { // 引いて見ているときは、大きな区域の枠だけ
       var pf = parentFrameList();
       if (pf.length) {
         pf.forEach(function (f) {
-          var p = areaById(f.areaId), kids = S.areas.filter(function (a) { return !a.isParent && a.parentId === f.areaId && mapAreas().indexOf(a) >= 0; }); if (!kids.length) return;
+          var p = C.byId[f.areaId], kids = C.kidsOf[f.areaId] || []; if (!kids.length) return;
           var inUse = kids.some(function (k) { return k.inUse; });
-          if (p && !frameShown(p)) return; var fs = frameStyle({ inUse: inUse, assigned: true, category: p && p.category }), poly = L.polygon(geomToLatLngs(f.geometry), { color: fs.color, weight: 4, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity });
-          if (map.getZoom() >= FRAME_PARENT_LABEL) poly.bindTooltip(p ? p.areaName : '', { permanent: true, direction: 'center', className: lbCls(inUse, true, p) });
+          if (p && !C.shown(p)) return; var fs = frameStyle({ inUse: inUse, assigned: true, category: p && p.category }), poly = L.polygon(geomToLatLngs(f.geometry), fopt({ color: fs.color, weight: 4, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity }));
+          if (map.getZoom() >= FRAME_PARENT_LABEL) flabel(poly, p ? p.areaName : '', { permanent: true, direction: 'center', className: lbCls(inUse, true, p) });
           poly.on('click', function () { selectParent(f.areaId); }); frameLayer.addLayer(poly);
         });
         frameFeatures().forEach(function (f) { // アパート区域(親区域を持たない)も、引いて見ているときから枠を出す(親区域と同じ太さ)
-          var a = areaById(f.areaId); if (!a || a.isParent || a.parentId || frameKind(a) !== 'A' || mapAreas().indexOf(a) < 0 || !frameShown(a)) return;
-          var fs = frameStyle(a), poly = L.polygon(geomToLatLngs(f.geometry), { color: fs.color, weight: 4, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity }), id = f.areaId;
-          if (map.getZoom() >= FRAME_PARENT_LABEL) poly.bindTooltip(a.areaName, { permanent: true, direction: 'center', className: lbCls(a.inUse, a.assigned, a) });
+          var a = C.byId[f.areaId]; if (!a || a.isParent || a.parentId || frameKind(a) !== 'A' || !C.inMap[a.areaId] || !C.shown(a)) return;
+          var fs = frameStyle(a), poly = L.polygon(geomToLatLngs(f.geometry), fopt({ color: fs.color, weight: 4, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity })), id = f.areaId;
+          if (map.getZoom() >= FRAME_PARENT_LABEL) flabel(poly, a.areaName, { permanent: true, direction: 'center', className: lbCls(a.inUse, a.assigned, a) });
           poly.on('click', function () { selectArea(id); }); frameLayer.addLayer(poly);
         });
         return;
@@ -450,9 +522,9 @@
         var pg = parentFrameList().filter(function (f) { return f.areaId === S.cur; })[0], kf = frameFeatures().filter(function (f) { return (S.kids || []).indexOf(f.areaId) >= 0; });
         addVeil(pg ? [pg.geometry] : kf.map(function (f) { return f.geometry; })); // 大きな区域の外を薄く覆う
         kf.forEach(function (f) {
-          var sel = f.areaId === S.sub, k = areaById(f.areaId), id = f.areaId, other = !!S.sub && !sel; // other: 同じ大きな区域の中の、選んでいない小さな区域(しま模様で覆う)
-          var kfs = frameStyle(k || {}), poly = L.polygon(geomToLatLngs(f.geometry), { color: kfs.color, weight: sel ? 3 : 2, dashArray: sel ? null : '6 5', fillOpacity: sel ? 0.02 : 0.08, opacity: sel ? 1 : 0.7, className: other ? 'kid-other' : undefined });
-          if (k && !sel && map.getZoom() >= FRAME_PARENT_BELOW) poly.bindTooltip(k.areaName, { permanent: true, direction: 'center', className: lbCls(k.inUse, k.assigned, k) });
+          var sel = f.areaId === S.sub, k = C.byId[f.areaId], id = f.areaId, other = !!S.sub && !sel; // other: 同じ大きな区域の中の、選んでいない小さな区域(しま模様で覆う)
+          var kfs = frameStyle(k || {}), poly = L.polygon(geomToLatLngs(f.geometry), fopt({ color: kfs.color, weight: sel ? 3 : 2, dashArray: sel ? null : '6 5', fillOpacity: sel ? 0.02 : 0.08, opacity: sel ? 1 : 0.7, className: other ? 'kid-other' : undefined }));
+          if (k && !sel && map.getZoom() >= FRAME_PARENT_BELOW) flabel(poly, k.areaName, { permanent: true, direction: 'center', className: lbCls(k.inUse, k.assigned, k) });
           poly.on('click', function () { selectKid(id); }); frameLayer.addLayer(poly);
         });
         parentOutline(false, S.cur); // 大きな区域を選んでいる間は、名前を消す(選んだ大きな区域の枠だけ残す)
@@ -460,15 +532,15 @@
       }
       var ids = {}; ids[S.cur] = 1;
       addVeil(frameFeatures().filter(function (f) { return ids[f.areaId]; }).map(function (f) { return f.geometry; })); // 選んだ区域の外を薄く覆う
-      frameFeatures().forEach(function (f) { if (ids[f.areaId]) { var g = f.geometry, rings = g && g.type === 'MultiPolygon' ? [].concat.apply([], g.coordinates.map(function (p) { return p.map(ringToLatLngs); })) : geomToLatLngs(g); frameLayer.addLayer(L.polyline(rings, { color: '#188038', weight: 3, dashArray: '8 5', interactive: false })); } });
+      frameFeatures().forEach(function (f) { if (ids[f.areaId]) { var g = f.geometry, rings = g && g.type === 'MultiPolygon' ? [].concat.apply([], g.coordinates.map(function (p) { return p.map(ringToLatLngs); })) : geomToLatLngs(g); frameLayer.addLayer(L.polyline(rings, fopt({ color: '#188038', weight: 3, dashArray: '8 5', interactive: false }))); } });
       return;
     }
     frameFeatures().forEach(function (f) {
-      var id = f.areaId, a = areaById(id); if (!a || mapAreas().indexOf(a) < 0) return; // 地図には全区域の枠を出す(設定で「担当の区域だけ」にできる)
-      if (S.edit) { if (SADO.hideFrame && SADO.hideFrame(id)) return; if (!frameShown(a)) return; frameLayer.addLayer(L.polygon(geomToLatLngs(f.geometry), { color: '#ef6c00', weight: 2, dashArray: '2 5', fill: false, interactive: false })); return; }
-      if (!frameShown(a)) return; var fs = frameStyle(a);
-      var poly = L.polygon(geomToLatLngs(f.geometry), { color: fs.color, weight: 2, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity });
-      if (!map || map.getZoom() >= FRAME_PARENT_BELOW) poly.bindTooltip(a.areaName, { permanent: true, direction: 'center', offset: [0, a.parentId ? 8 : 0], className: lbCls(a.inUse, a.assigned, a) });
+      var id = f.areaId, a = C.byId[id]; if (!a || !C.inMap[id]) return; // 地図には全区域の枠を出す(設定で「担当の区域だけ」にできる)
+      if (S.edit) { if (SADO.hideFrame && SADO.hideFrame(id)) return; if (!C.shown(a)) return; frameLayer.addLayer(L.polygon(geomToLatLngs(f.geometry), fopt({ color: '#ef6c00', weight: 2, dashArray: '2 5', fill: false, interactive: false }))); return; }
+      if (!C.shown(a)) return; var fs = frameStyle(a);
+      var poly = L.polygon(geomToLatLngs(f.geometry), fopt({ color: fs.color, weight: 2, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity }));
+      if (!map || map.getZoom() >= FRAME_PARENT_BELOW) flabel(poly, a.areaName, { permanent: true, direction: 'center', offset: [0, a.parentId ? 8 : 0], className: lbCls(a.inUse, a.assigned, a) });
       poly.on('click', function () { var pa0 = a.parentId && areaById(a.parentId); if (pa0 && pa0.isParent) selectParent(a.parentId); else selectArea(id); }); // 何も選んでいないときは、まず大きな区域を選ぶ
       frameLayer.addLayer(poly);
     });
@@ -482,8 +554,10 @@
       items.forEach(function (it) { var op = it.val; if (op.areaId === areaId) applyOp(d, op); });
     });
   }
+  // 区域のデータが変わるたびに増える番号。自動更新で何も変わっていなければ、地図を描き直さないために使う
+  var dataRev = 0;
   function applyOp(d, op) {
-    var i; d.ver = ''; // 手元で書き換えたら、次の自動更新では必ず中身を受け取る
+    var i; d.ver = ''; dataRev++; // 手元で書き換えたら、次の自動更新では必ず中身を受け取る
     if (op.type === 'status') for (i = 0; i < d.rooms.length; i++) if (d.rooms[i].roomId === op.roomId) {
       var r = d.rooms[i];
       if (op.status !== undefined) { r.status = op.status; r.updatedAt = op.t; }
@@ -521,7 +595,7 @@
       var same = JSON.stringify(d) === JSON.stringify(S.baseData && S.baseData[areaId]); (S.baseData = S.baseData || {})[areaId] = d; if (same) return;
       if (S.merged && areaId === S.cur) return;
       if (S.sheetBid && draftCount()) return; // 入力途中のものがあるときは、そのままにしておく
-      d._loaded = Date.now(); S.data[areaId] = d; idb.set('area', areaId, d); applyQueue(areaId).then(function () { if (S.merged && S.kids && S.kids.indexOf(areaId) >= 0 && !S.edit && !(S.sheetBid && draftCount())) { selectParent(S.cur, true).then(function () { drawBuildings(false); if (S.sheetBid) renderSheet(); }); return; } if (S.cur === areaId && !S.edit) { drawBuildings(false); if (S.sheetBid) renderSheet(); } if (!$('#home').classList.contains('hidden')) renderHome(); });
+      d._loaded = Date.now(); S.data[areaId] = d; dataRev++; idb.set('area', areaId, d); applyQueue(areaId).then(function () { if (S.merged && S.kids && S.kids.indexOf(areaId) >= 0 && !S.edit && !(S.sheetBid && draftCount())) { selectParent(S.cur, true).then(function () { if (S.sheetBid) renderSheet(); }); return; } /* 地図は selectParent の中で描き直す */ if (S.cur === areaId && !S.edit) { drawBuildings(false); if (S.sheetBid) renderSheet(); } if (!$('#home').classList.contains('hidden')) renderHome(); });
     }, function () {});
   }
   function loadAreaData(areaId, force, lite) { // lite: 自動更新。サーバーの内容が手元と同じなら、中身を受け取らない
@@ -531,14 +605,14 @@
     if (!force) {
       var fast = function () { bgRefresh(areaId); return applyQueue(areaId).then(function () { return loadGeo(areaId); }); };
       if (S.data[areaId]) return fast();
-      return idb.get('area', areaId).then(function (d) { if (!d) return loadAreaData0(areaId, force); S.data[areaId] = d; return fast(); });
+      return idb.get('area', areaId).then(function (d) { if (!d) return loadAreaData0(areaId, force); S.data[areaId] = d; dataRev++; return fast(); });
     }
     return loadAreaData0(areaId, force, lite);
   }
   function loadAreaData0(areaId, force, lite) {
-    var local = function () { return idb.get('area', areaId).then(function (d) { if (!d) throw new Error('この区域は、まだ端末に保存されていません。電波のあるところで一度開いてください。'); S.data[areaId] = d; }); };
+    var local = function () { return idb.get('area', areaId).then(function (d) { if (!d) throw new Error('この区域は、まだ端末に保存されていません。電波のあるところで一度開いてください。'); S.data[areaId] = d; dataRev++; }); };
     var cur0 = S.data[areaId], prm = { areaId: areaId }; if (lite && cur0 && cur0.ver && !cur0.merged) prm.ifVer = cur0.ver;
-    var p = (S.online || force) ? api('getAreaData', prm, force).then(function (d) { if (d && d.same) { if (S.data[areaId]) S.data[areaId]._loaded = Date.now(); return; } d._loaded = Date.now(); S.data[areaId] = d; return idb.set('area', areaId, d); }, function (e) { if (e.server) throw e; return local(); }) : local();
+    var p = (S.online || force) ? api('getAreaData', prm, force).then(function (d) { if (d && d.same) { if (S.data[areaId]) S.data[areaId]._loaded = Date.now(); return; } d._loaded = Date.now(); S.data[areaId] = d; dataRev++; return idb.set('area', areaId, d); }, function (e) { if (e.server) throw e; return local(); }) : local();
     return p.then(function () { return applyQueue(areaId); }).then(function () { return loadGeo(areaId); });
   }
   // 区域を選んだら、その区域の枠(なければ建物)に合わせて、地図を動かして拡大する
@@ -572,8 +646,9 @@
   function selectParent(pid, quiet, lite) {
     var pa = areaById(pid), kids = mapAreas().filter(function (a) { return a.parentId === pid; });
     if (!kids.length) { toast('開ける小さな区域がありません。'); return Promise.resolve(); }
-    var ml = null; // 読み込み中の表示は、通信の表示(全画面のくるくる)だけにする。二重に出さない
+    var ml = null, r0 = dataRev; // 読み込み中の表示は、通信の表示(全画面のくるくる)だけにする。二重に出さない
     return Promise.all(kids.map(function (k) { return loadAreaData(k.areaId, quiet, lite); })).then(function () {
+      if (lite && quiet && dataRev === r0 && S.cur === pid && S.merged && S.data[pid] && S.data[pid].merged) return; // 自動更新で、どの小さな区域も変わっていなければ、まとめ直し・描き直しをしない
       var m = { area: pa || { areaId: pid, areaName: '', canEdit: false }, buildings: [], rooms: [], merged: true };
       kids.forEach(function (k) {
         var d = S.data[k.areaId]; if (!d) return;
@@ -611,7 +686,19 @@
   }
 
 
-  function roomsOf(areaId, bid) { var d = (S.merged && S.cur && S.data[S.cur]) || S.data[areaId]; return d ? d.rooms.filter(function (r) { return r.buildingId === bid; }).sort(function (a, b) { return a.sortOrder - b.sortOrder; }) : []; }
+  function roomsOf(areaId, bid) {
+    var d = (S.merged && S.cur && S.data[S.cur]) || S.data[areaId]; if (!d) return [];
+    if (rIdx && rIdx.d === d) return (rIdx.m[bid] || []).slice(); // 地図を描いている間は、作っておいた「建物ごとの部屋の一覧」を使う
+    return d.rooms.filter(function (r) { return r.buildingId === bid; }).sort(function (a, b) { return a.sortOrder - b.sortOrder; });
+  }
+  // 建物ごとの部屋の一覧(地図を描く間だけ使う)。建物ごとに全部屋を何度も探さないため
+  var rIdx = null;
+  function withRoomIdx(fn) {
+    var d = (S.merged && S.cur && S.data[S.cur]) || S.data[S.cur]; if (!d || rIdx) return fn();
+    var m = {}; d.rooms.forEach(function (r) { (m[r.buildingId] = m[r.buildingId] || []).push(r); });
+    Object.keys(m).forEach(function (k) { m[k].sort(function (a, b) { return a.sortOrder - b.sortOrder; }); });
+    rIdx = { d: d, m: m }; try { return fn(); } finally { rIdx = null; }
+  }
   // 部屋の数え方: 「訪問した」「完了」は動作設定の訪問状況による。拒否・注意の部屋を完了扱いにするかも動作設定で決める
   function roomCounts(areaId, b) {
     var rs = roomsOf(areaId, b.buildingId), c = { n: rs.length, visited: 0, done: 0, sdone: 0, rej: false, cau: false, by: {} }, rcd = cfg('pinRejectCautionDone', true) !== false;
@@ -654,11 +741,15 @@
   function labelIcon(b, below) {
     return L.divIcon({ className: 'bld-label', html: '<div style="position:absolute;left:0;top:0;transform:translate(-50%,' + (below || 6) + 'px);white-space:nowrap;background:#fff;color:#202124;border:1px solid #dadce0;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.25);pointer-events:none">' + esc(b.buildingName || '') + '</div>', iconSize: [0, 0], iconAnchor: [0, 0] });
   }
-  function syncLabels() {
-    if (!bLayer || !map) return; var show = map.getZoom() >= PIN_DOT_BELOW_ZOOM && !S.edit, d = S.data[S.cur]; if (!d) return;
+  // ピンの絵と建物名の札。fresh: 建物を描き直した直後(ピンは今の拡大率の絵で作ったばかりなので、作り直さない)
+  var lastPinKey = null;
+  function pinZoomKey() { return map && map.getZoom() >= PIN_DOT_BELOW_ZOOM ? 1 : 0; }
+  function syncLabels(fresh) { return withRoomIdx(function () { syncLabels0(fresh); }); }
+  function syncLabels0(fresh) {
+    if (!bLayer || !map) return; lastPinKey = pinZoomKey(); var show = map.getZoom() >= PIN_DOT_BELOW_ZOOM && !S.edit, d = S.data[S.cur]; if (!d) return;
     d.buildings.forEach(function (b) {
       var bid = b.buildingId, p = bPins[bid], sh = bShapes[bid];
-      if (p) p.setIcon(pinIcon(b, p._color || '#1a73e8'));
+      if (p && !fresh) p.setIcon(pinIcon(b, p._color || '#1a73e8'));
       if (!String(b.buildingName || '').trim() || !sh) return;
       if (show && !bLabels[bid]) { var ll = sh.getLatLng ? sh.getLatLng() : (sh.getBounds ? sh.getBounds().getCenter() : null); if (ll) { bLabels[bid] = L.marker(ll, { icon: labelIcon(b, p ? (cfg('mapProgressMode', 'simple') === 'circle' ? 20 : 6) : 12), interactive: false }); bLayer.addLayer(bLabels[bid]); } }
       if (!show && bLabels[bid]) { bLayer.removeLayer(bLabels[bid]); delete bLabels[bid]; }
@@ -689,7 +780,8 @@
     return Math.max(2, Math.min(14, px * 0.4));
   }
   function ringSync() { Object.keys(bShapes).forEach(function (k) { var sh = bShapes[k]; if (sh && sh._ringR && sh.setStyle) sh.setStyle({ weight: ringW(sh._ringR, sh._ringLat) }); }); }
-  function drawBuildings(fit) {
+  function drawBuildings(fit) { return withRoomIdx(function () { drawBuildings0(fit); }); }
+  function drawBuildings0(fit) {
     if (!bLayer) return; bLayer.clearLayers(); bShapes = {}; bPins = {}; bLabels = {};
     var d = S.data[S.cur]; if (!d) return;
     var nn = {}; try { var pts = []; d.buildings.forEach(function (b) { if (b.lat != null && b.lng != null && b.lat !== '' && b.lng !== '') { b._la = Number(b.lat); b._ln = Number(b.lng); if (isFinite(b._la) && isFinite(b._ln)) pts.push(b); } }); nn = nearestMap(pts); } catch (e) {}
@@ -720,7 +812,7 @@
       if (!bounds) bounds = L.latLngBounds(bb.getSouthWest(), bb.getNorthEast()); else bounds.extend(bb);
     });
     if (fit && bounds && bounds.isValid()) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 19 });
-    syncLabels();
+    syncLabels(!fit); // 地図を合わせ直したときは拡大率が変わるので、ピンの絵も合わせ直す
   }
   function restyle(bid) {
     var d = S.data[S.cur], shape = bShapes[bid]; if (!d || !shape) return; var b = d.buildings.filter(function (x) { return x.buildingId === bid; })[0]; if (!b) return;
@@ -883,7 +975,8 @@
   // 矢じりの向き: 進む方向(端末の方位センサー、なければGPSの向き)。地図を回しているときは、その分もずらす
   function locArrow() {
     try {
-      var h = typeof loc.sensor === 'number' ? loc.sensor : loc.gps; if (typeof h !== 'number' || !isFinite(h) || !loc.marker) return;
+      var fresh = typeof loc.sensor === 'number' && Date.now() - (loc.sensorAt || 0) < 4000; // センサーの値が止まっていたら、GPS(または動いた向き)を使う
+      var h = fresh ? loc.sensor : (typeof loc.gps === 'number' ? loc.gps : loc.sensor); if (typeof h !== 'number' || !isFinite(h) || !loc.marker) return;
       var el = loc.marker.getElement(), ar = el && el.querySelector('.current-location-arrow'); if (!ar) return;
       var b = map && map.getBearing ? Number(map.getBearing()) || 0 : 0, sg = map && typeof map.rotateSign === 'number' ? (map.rotateSign >= 0 ? 1 : -1) : 1;
       ar.style.transform = 'rotate(' + (h - sg * b).toFixed(0) + 'deg)';
@@ -905,13 +998,42 @@
     var h = Math.atan2(ve, vn) / d;
     return (h % 360 + 360) % 360;
   };
+  var locDiag = { abs: 0, rel: 0, ok: 0, last: null };
   function locOrient(e) {
+    if (e.type === 'deviceorientationabsolute') locDiag.abs++; else locDiag.rel++;
+    locDiag.last = { t: e.type, a: e.alpha, b: e.beta, g: e.gamma, abs: e.absolute, wk: e.webkitCompassHeading };
     var h = SADO.headingFrom(e); if (h == null) return;
-    loc.sensor = h; locArrow();
+    locDiag.ok++; loc.sensor = h; loc.sensorAt = Date.now(); locArrow();
   }
+  // 方位センサーの受け取りは、現在地ボタンを押した時点で始める(以前は、最初の現在地が届いてからだった)
+  function locListen() {
+    if (loc.listen || !map) return; loc.listen = true;
+    window.addEventListener('deviceorientationabsolute', locOrient, true); window.addEventListener('deviceorientation', locOrient, true);
+    map.on('rotate', locArrow); map.on('dragstart', function () { if (loc.follow) { loc.follow = false; locUi(); } });
+    if (/[?&]diag=1/.test(location.search)) locDiagBox();
+  }
+  // 診断表示(URLの末尾に ?diag=1 を付けて開いたときだけ): 方位センサーの値が届いているかを画面の左上に出す
+  function locDiagBox() {
+    var box = document.createElement('div'); box.id = 'locDiag'; box.style.cssText = 'position:fixed;left:6px;top:64px;z-index:5000;background:rgba(0,0,0,.75);color:#fff;font:11px/1.35 monospace;padding:6px 8px;border-radius:6px;pointer-events:none;white-space:pre';
+    document.body.appendChild(box);
+    setInterval(function () {
+      var l = locDiag.last || {}, f = function (v) { return typeof v === 'number' ? v.toFixed(0) : String(v); };
+      box.textContent = 'abs:' + locDiag.abs + ' rel:' + locDiag.rel + ' 有効:' + locDiag.ok + '\n最後: ' + (l.t || '-') + ' absolute=' + l.abs + '\nα' + f(l.a) + ' β' + f(l.b) + ' γ' + f(l.g) + ' wk' + f(l.wk) +
+        '\nセンサー向き:' + f(loc.sensor) + ' GPS向き:' + f(loc.gps) + '\n画面の回転:' + (window.screen && screen.orientation ? screen.orientation.angle : '-') + ' 地図の回転:' + f(map && map.getBearing ? map.getBearing() : 0);
+    }, 300);
+  }
+  SADO._loc = { show: function (ll, acc, h) { locShow(ll, acc, h); }, gps: function () { return loc.gps; } }; // 動作確認用
+  SADO.locDiag = function () { return { abs: locDiag.abs, rel: locDiag.rel, ok: locDiag.ok, sensor: loc.sensor, gps: loc.gps }; };
+  function distM(a, b) { var d = Math.PI / 180, x = (b[1] - a[1]) * d * Math.cos((a[0] + b[0]) / 2 * d), y = (b[0] - a[0]) * d; return Math.sqrt(x * x + y * y) * 6371000; }
+  function bearingTo(a, b) { var d = Math.PI / 180, x = (b[1] - a[1]) * Math.cos((a[0] + b[0]) / 2 * d), y = b[0] - a[0]; return (Math.atan2(x, y) / d + 360) % 360; }
   function locShow(ll, acc, heading) {
     if (!map) return;
-    if (!loc.listen) { loc.listen = true; window.addEventListener('deviceorientationabsolute', locOrient, true); window.addEventListener('deviceorientation', locOrient, true); map.on('rotate', locArrow); map.on('dragstart', function () { if (loc.follow) { loc.follow = false; locUi(); } }); }
+    locListen();
+    // GPSが向きをくれない端末(Androidで立ち止まっているときなど)でも、歩いて位置が変われば、その向きを使う
+    if (!(typeof heading === 'number' && isFinite(heading))) {
+      if (loc.moveFrom && distM(loc.moveFrom, ll) >= Math.max(6, (acc || 0) * 0.6)) { heading = bearingTo(loc.moveFrom, ll); loc.moveFrom = ll; }
+      else if (!loc.moveFrom) loc.moveFrom = ll;
+    } else loc.moveFrom = ll;
     if (!loc.marker) {
       loc.marker = L.marker(ll, { icon: L.divIcon({ className: 'current-location-icon', html: '<div class="current-location-arrow"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M14 2 L24 25 L14 19.5 L4 25 Z" fill="#1a73e8" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>', iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
     } else loc.marker.setLatLng(ll);
@@ -923,7 +1045,7 @@
     if (loc.watchId !== null) { navigator.geolocation.clearWatch(loc.watchId); loc.watchId = null; }
     if (loc.marker && map) { map.removeLayer(loc.marker); loc.marker = null; }
     if (loc.circle && map) { map.removeLayer(loc.circle); loc.circle = null; }
-    loc.on = false; loc.follow = false; loc.last = null; locUi();
+    loc.on = false; loc.follow = false; loc.last = null; loc.moveFrom = null; locUi();
   }
   function locStart() {
     if (!navigator.geolocation) { toast('この端末では現在地を取得できません。'); return; }
@@ -944,7 +1066,7 @@
   }
   function locToggle() {
     if (!map) return;
-    if (!loc.on) { loc.follow = true; locStart(); locUi(); return; }
+    if (!loc.on) { loc.follow = true; locListen(); locStart(); locUi(); return; }
     loc.follow = !loc.follow; if (loc.follow && loc.last) { if (map.getZoom() < 16) map.setView(loc.last, 17); else map.panTo(loc.last, { animate: true }); } locUi();
   }
   function locate() { locToggle(); }
@@ -1244,7 +1366,7 @@
   // ---------- 地図タイルの事前保存(地理院タイルのみ) ----------
   function lonToX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
   function latToY(lat, z) { var r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z)); }
-  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v117: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
+  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v119: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
   function tileDone() { try { return JSON.parse(localStorage.getItem('sado-tiles-done') || '{}'); } catch (e) { return {}; } }
   function tileMark(key) { var d = tileDone(); d[key] = Date.now(); try { localStorage.setItem('sado-tiles-done', JSON.stringify(d)); } catch (e) {} }
   var tileRT = null; function tileRender() { if (tileRT) return; tileRT = setTimeout(function () { tileRT = null; if ($('#home').classList.contains('hidden')) return;
@@ -1416,6 +1538,11 @@
   // 次に区域を開くとき、端末の古い記録を見せないために、覚えていたデータを(開いていない区域ぶんも)捨てておく。bgRefreshの結果が戻るまで古い表示が残るのを防ぐ
 
   SADO.getMap = function () { return map; };
-  SADO.reloadCur = function (lite) { if (!S.cur) return Promise.resolve(); return (S.merged ? selectParent(S.cur, true, lite) : loadAreaData(S.cur, true, lite)).then(function () { drawBuildings(false); renderSheet(); }); };
+  // 区域を読み直して地図を描き直す。lite(自動更新)のときは、何も変わっていなければ描き直さない。大きな区域は selectParent の中で描くので、二重に描かない
+  SADO.reloadCur = function (lite) {
+    if (!S.cur) return Promise.resolve(); var r0 = dataRev;
+    if (S.merged) return selectParent(S.cur, true, lite).then(function () { if (lite && dataRev === r0) return; renderSheet(); });
+    return loadAreaData(S.cur, true, lite).then(function () { if (lite && dataRev === r0) return; drawBuildings(false); renderSheet(); });
+  };
   boot();
 })();
