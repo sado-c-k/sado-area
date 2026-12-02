@@ -882,3 +882,7 @@ html[data-ui="3"] .mhead .t{-webkit-flex:1 1 0;flex:1 1 0}
 #handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100dvh - var(--nav) - 56px - 172px * var(--bk) - 86px) / 5)))}
 #handBar.open{max-height:min(calc(300px * var(--bk)), calc(100vh - var(--nav) - 56px - 126px * var(--bk) - 86px));max-height:min(calc(300px * var(--bk)), calc(100dvh - var(--nav) - 56px - 126px * var(--bk) - 86px))}
 }
+/* v128: Android の Chrome で、指で書くと線がすぐ切れる不具合の修正。
+   指で書くときは地図のドラッグを止めるが、そのとき Leaflet が地図の touch-action を「pan-x pan-y」(ブラウザのスクロールを許す)に戻すため、
+   指が少し動いた所でブラウザがスクロールとみなし、書いている途中の操作を取り消して(pointercancel)線が切れていた。書く状態の間は、地図の上の指の操作をすべてアプリが受け取る */
+body.hand-on #map.leaflet-container{touch-action:none}
