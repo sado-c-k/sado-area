@@ -845,3 +845,30 @@ html[data-ui="3"] #menu .mhead .menu-back,html[data-ui="3"] #home .mhead .menu-b
 .fsr button{min-height:calc(46px * var(--bk))}
 .tabs.fill .tab{font-size:min(.92em, 17px)}
 .htabs button{min-height:calc(38px * var(--bk));font-size:min(1em, 17px)}
+/* v126: 表示サイズを大きくしたときの崩れ対策(実機幅での確認結果より)
+   ・左下の地図切替/メモボタンが、大きくなったズーム(+/-)ボタンに重ならないよう、ズームの高さに合わせて位置を上げる */
+#layerBtn{bottom:calc(var(--nav) + var(--safe-b) + 28px + 80px * var(--bk))}
+@media (min-width:900px){#layerBtn{bottom:calc(var(--nav) + 48px + 80px * var(--bk))!important}}
+#penBtn,#handBar{bottom:calc(var(--nav) + var(--safe-b) + 36px + 126px * var(--bk))}
+@media (min-width:900px){#penBtn,#handBar{bottom:calc(var(--nav) + 56px + 126px * var(--bk))}}
+/* ・画面の低い端末ではメモ帯が上にはみ出さないよう、伸びる高さを画面内に収める(はみ出す分は帯の中でスクロール) */
+#handBar.open{max-height:calc(300px * var(--bk));max-height:min(calc(300px * var(--bk)), calc(100vh - var(--nav) - var(--safe-b) - 36px - 126px * var(--bk) - 86px));overflow-y:auto;scrollbar-width:none}
+#handBar.open::-webkit-scrollbar{display:none}
+/* ・切り替えボタンの文字は単語の途中で折り返さない(「端末に/合わせる」で折り返す) */
+.segrow button{word-break:keep-all;overflow-wrap:anywhere}
+/* ・名前の右の「役割・グループ」は名前の下に1行で出す(途中で切れて折り返さない) */
+.namerow .grow{min-width:0}
+.namerow .note{display:block;margin-top:1px}
+/* ・メニュー上部の見出し: 大きい表示サイズとテーマ3(スマホ幅)では、名前を2行目に回してタイトルを省略しない */
+html[data-font="4"] .mhead,html[data-font="5"] .mhead,html[data-font="6"] .mhead,html[data-font="7"] .mhead{-webkit-flex-wrap:wrap;flex-wrap:wrap}
+html[data-font="4"] .mhead .mhuser,html[data-font="5"] .mhead .mhuser,html[data-font="6"] .mhead .mhuser,html[data-font="7"] .mhead .mhuser{-webkit-order:5;order:5;-webkit-flex:1 0 100%;flex:1 0 100%;margin:2px 0 0;padding:0 2px;text-align:right;white-space:normal;overflow:visible;font-size:min(.8em, 15px)}
+html[data-font="4"] .mhead .t,html[data-font="5"] .mhead .t,html[data-font="6"] .mhead .t,html[data-font="7"] .mhead .t{-webkit-flex:1 1 0;flex:1 1 0}
+html[data-ui="3"] #menu .mhead .menu-back,html[data-ui="3"] #home .mhead .menu-back,html[data-ui="3"] #admin .mhead .menu-back{font-size:min(.95em, 17px)}
+@media (max-width:440px){
+html[data-ui="3"] .mhead{-webkit-flex-wrap:wrap;flex-wrap:wrap}
+html[data-ui="3"] .mhead .mhuser{-webkit-order:5;order:5;-webkit-flex:1 0 100%;flex:1 0 100%;margin:2px 0 0;padding:0 2px;text-align:right;white-space:normal;overflow:visible;font-size:min(.8em, 15px)}
+html[data-ui="3"] .mhead .t{-webkit-flex:1 1 0;flex:1 1 0}
+}
+/* ・区域カード: 使用期間は日付の途中で折り返さず「〜」の後で折り返す。区域名は単語(スペース)の区切りで折り返す */
+.pper .nw{display:inline-block;white-space:nowrap}
+#home .mbody .card .pname b{word-break:keep-all;overflow-wrap:anywhere}
