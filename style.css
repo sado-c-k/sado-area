@@ -886,3 +886,18 @@ html[data-ui="3"] .mhead .t{-webkit-flex:1 1 0;flex:1 1 0}
    指で書くときは地図のドラッグを止めるが、そのとき Leaflet が地図の touch-action を「pan-x pan-y」(ブラウザのスクロールを許す)に戻すため、
    指が少し動いた所でブラウザがスクロールとみなし、書いている途中の操作を取り消して(pointercancel)線が切れていた。書く状態の間は、地図の上の指の操作をすべてアプリが受け取る */
 body.hand-on #map.leaflet-container{touch-action:none}
+/* v129: 手書きメモの色の窓に「濃さ」のバーを追加(色の下)。窓は2段(上: 色、下: 濃さ) */
+#handPop.hcol{-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:stretch;align-items:stretch;gap:8px;padding:8px 10px;border-radius:18px}
+#handPop .hsrow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:6px}
+#handPop .hoprow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:8px;padding:0 2px}
+#handPop .hopl{font-size:13px;font-weight:700;color:var(--text-2);white-space:nowrap}
+#handPop .hoprow b{min-width:3.2em;text-align:right;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+#handOp{-webkit-flex:1;flex:1;min-width:0;height:28px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
+#handOp::-webkit-slider-runnable-track{height:10px;border-radius:5px;border:1px solid var(--border-strong);background:linear-gradient(90deg,var(--hc0),var(--hc))}
+#handOp::-moz-range-track{height:10px;border-radius:5px;border:1px solid var(--border-strong);background:linear-gradient(90deg,var(--hc0),var(--hc))}
+#handOp::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:var(--surface);border:2px solid var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+#handOp::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--surface);border:2px solid var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+/* 色の窓が画面の右にはみ出さないよう、せまい画面では色の丸を少し小さくする(窓の最大幅は app.js で画面に合わせて決める) */
+@supports (aspect-ratio:1/1){#handPop .hsw{-webkit-flex:0 1 30px;flex:0 1 30px;min-width:22px;width:auto;height:auto;aspect-ratio:1/1}}
+#handOp,#handOp:focus{border:0;border-radius:0;padding:0;box-shadow:none;outline:none}
+#handOp:focus-visible::-webkit-slider-thumb{outline:2px solid var(--primary);outline-offset:2px}
