@@ -312,7 +312,8 @@
   }
 
   // ---------- 一括クリア ----------
-  var B = { cat: '', scope: 'area', area: '', id: '', st: false, memo: false, vac: 'keep', flag: 'keep' };
+  var B = { cat: '', scope: 'area', area: '', id: '', st: false, memo: false, hand: false, vac: 'keep', flag: 'keep' };
+  function bkWhat(st, memo, hand) { var a = []; if (st) a.push('訪問'); if (memo) a.push('メモ'); if (hand) a.push('手書きメモ'); return a.join('・'); } // 消す項目の名前(例: 訪問・メモ・手書きメモ)
   function loadBulk() {
     Promise.all([C.ad ? C.ad : loadAd(), api('getLastBulk')]).then(function (r) { C.last = r[1]; drawBulk(); }, fail);
   }
@@ -327,22 +328,23 @@
     var nm = ''; var el = document.getElementById('bkId');
     if (el && el.value) nm = el.options[el.selectedIndex].text;
     if (!B.id || !nm) return '<div class="bsum muted">対象を選んでください。</div>';
-    if (!B.st && !B.memo) return '<div class="bsum muted">クリアする項目を選んでください。</div>';
-    return '<div class="bsum"><b>' + (/^p:/.test(String(B.id)) ? '親区域' : (B.scope === 'area' ? '区域' : '建物')) + '「' + esc(nm) + '」</b> の <b>' + (B.st && B.memo ? '訪問とメモ' : (B.st ? '訪問' : 'メモ')) + '</b> を消します。<br><small>' + (B.st ? (B.vac === 'keep' ? '空室の部屋はそのまま残します。' : '空室の部屋も含めて消します。') : '') + (B.memo ? (B.flag === 'keep' ? '「注意」「拒否」の部屋のメモは残します。' : '「注意」「拒否」の部屋のメモも消します。') : '') + '</small></div>';
+    var hd = B.hand && B.scope === 'area';
+    if (!B.st && !B.memo && !hd) return '<div class="bsum muted">クリアする項目を選んでください。</div>';
+    return '<div class="bsum"><b>' + (/^p:/.test(String(B.id)) ? '親区域' : (B.scope === 'area' ? '区域' : '建物')) + '「' + esc(nm) + '」</b> の <b>' + bkWhat(B.st, B.memo, hd) + '</b> を消します。<br><small>' + (B.st ? (B.vac === 'keep' ? '空室の部屋はそのまま残します。' : '空室の部屋も含めて消します。') : '') + (B.memo ? (B.flag === 'keep' ? '「注意」「拒否」の部屋のメモは残します。' : '「注意」「拒否」の部屋のメモも消します。') : '') + '</small></div>';
   }
   function drawBulk() {
     var l = C.last, d = C.ad;
-    body('<div class="card"><h3>一括クリア</h3><div class="note">新しく回り始めるときなどに、訪問やメモの記録をまとめて消せます。直前の1回分は下の「元に戻す」で復元できます。</div>' +
+    body('<div class="card"><h3>一括クリア</h3><div class="note">新しく回り始めるときなどに、訪問・メモ・手書きメモの記録をまとめて消せます。直前の1回分は下の「元に戻す」で復元できます。</div>' +
       '<div class="bstep">対象範囲</div><div class="bseg">' + CN().map(function (c) { return '<button data-act="ad:bkCat" data-v="' + esc(c) + '" class="' + (okCat(B.cat) === c ? 'on' : '') + '">' + esc(c) + '</button>'; }).join('') + '</div>' + (isAptC(okCat(B.cat)) ? '<div class="bseg" style="margin-top:6px"><button data-act="ad:bkScope" data-v="area" class="' + (B.scope === 'area' ? 'on' : '') + '">区域単位</button><button data-act="ad:bkScope" data-v="building" class="' + (B.scope === 'building' ? 'on' : '') + '">建物単位</button></div>' : '') + bulkTarget() +
-      '<div class="bstep">クリアする項目<em>必須</em></div><div class="bchoice">' + choice('bkWhat', 'st', B.st, '訪問', '訪問済み・留守などの記録', 'checkbox') + choice('bkWhat', 'memo', B.memo, 'メモ', '部屋ごとのメモ', 'checkbox') + '</div>' +
+      '<div class="bstep">クリアする項目<em>必須</em></div><div class="bchoice">' + choice('bkWhat', 'st', B.st, '訪問', '訪問済み・留守などの記録', 'checkbox') + choice('bkWhat', 'memo', B.memo, 'メモ', '部屋ごとのメモ', 'checkbox') + (B.scope === 'area' ? choice('bkWhat', 'hand', B.hand, '手書きメモ', '地図に書いた手書きの線', 'checkbox') : '') + '</div>' +
       '<div class="bstep">空室の部屋</div><div class="bchoice">' + choice('bkVac', 'keep', B.vac === 'keep', '残す', '空室の記録はそのまま', 'radio') + choice('bkVac', 'clear', B.vac === 'clear', '消す', '空室の部屋もクリア', 'radio') + '</div>' +
       '<div class="bstep">「注意」「拒否」の部屋のメモ</div><div class="bchoice">' + choice('bkFlag', 'keep', B.flag === 'keep', '残す', '次の期にも引き継ぐ', 'radio') + choice('bkFlag', 'clear', B.flag === 'clear', '消す', 'メモもクリア', 'radio') + '</div>' +
       '<div id="bkSum">' + bulkSummary() + '</div><button class="btn danger block" data-act="ad:bulk">一括クリアを実行</button></div>' +
-      '<div class="card"><h3>元に戻す</h3>' + (l ? '<div class="bcr"><span>実行日時</span><b>' + esc(String(l.executedAt).slice(5, 16).replace('T', ' ')) + '</b></div><div class="bcr"><span>対象</span><b>' + (l.scopeType === 'building' ? '建物' : '区域') + ' ' + esc(l.scopeType === 'building' ? (l.scopeId) : (areaName(l.scopeId) || l.scopeId)) + '</b></div><div class="bcr"><span>消した項目</span><b>' + (l.clearStatus && l.clearMemo ? '訪問とメモ' : (l.clearStatus ? '訪問' : 'メモ')) + '</b></div><div class="bcr"><span>件数</span><b>' + l.count + '件</b></div><div class="bcr"><span>実行した人</span><b>' + esc(l.executedBy) + '</b></div><button class="btn block" data-act="ad:undoBulk">直前の一括クリアを元に戻す</button>' : '<div class="note">元に戻せる一括クリアはありません。</div>') + '</div>');
+      '<div class="card"><h3>元に戻す</h3>' + (l ? '<div class="bcr"><span>実行日時</span><b>' + esc(String(l.executedAt).slice(5, 16).replace('T', ' ')) + '</b></div><div class="bcr"><span>対象</span><b>' + (l.scopeType === 'building' ? '建物' : '区域') + ' ' + esc(l.scopeType === 'building' ? (l.scopeId) : (areaName(l.scopeId) || l.scopeId)) + '</b></div><div class="bcr"><span>消した項目</span><b>' + bkWhat(l.clearStatus, l.clearMemo, l.clearHand) + '</b></div><div class="bcr"><span>件数</span><b>' + l.count + '件' + (l.clearHand ? '・手書きメモ' + (l.handCount || 0) + '本' : '') + '</b></div><div class="bcr"><span>実行した人</span><b>' + esc(l.executedBy) + '</b></div><button class="btn block" data-act="ad:undoBulk">直前の一括クリアを元に戻す</button>' : '<div class="note">元に戻せる一括クリアはありません。</div>') + '</div>');
     var ar = document.getElementById('bkArea');
     if (ar) ar.onchange = function () { B.area = ar.value; B.id = ''; C.bkB = null; if (!B.area) return drawBulk(); api('getDataEdit', { areaId: B.area }).then(function (r) { C.bkB = r.buildings.filter(function (x) { return !isOff(x.active); }); drawBulk(); }, fail); };
     var id = document.getElementById('bkId'); if (id) id.onchange = function () { B.id = id.value; drawBulk(); };
-    ['bkWhat', 'bkVac', 'bkFlag'].forEach(function (n) { var es = document.getElementsByName(n); for (var i = 0; i < es.length; i++) es[i].onchange = function () { B.st = document.querySelector('[name=bkWhat][value=st]').checked; B.memo = document.querySelector('[name=bkWhat][value=memo]').checked; B.vac = document.querySelector('[name=bkVac]:checked').value; B.flag = document.querySelector('[name=bkFlag]:checked').value; drawBulk(); }; });
+    ['bkWhat', 'bkVac', 'bkFlag'].forEach(function (n) { var es = document.getElementsByName(n); for (var i = 0; i < es.length; i++) es[i].onchange = function () { B.st = document.querySelector('[name=bkWhat][value=st]').checked; B.memo = document.querySelector('[name=bkWhat][value=memo]').checked; var hq = document.querySelector('[name=bkWhat][value=hand]'); B.hand = !!(hq && hq.checked); B.vac = document.querySelector('[name=bkVac]:checked').value; B.flag = document.querySelector('[name=bkFlag]:checked').value; drawBulk(); }; });
   }
   function modal(title, html, okText, ok, cls) {
     var m = document.getElementById('modal'); if (m) m.parentNode.removeChild(m);
@@ -353,10 +355,11 @@
   }
   function bulkRun() {
     if (!B.id) { toast('対象を選んでください。'); return; }
-    if (!B.st && !B.memo) { toast('訪問またはメモを選んでください。'); return; }
+    var hd = B.hand && B.scope === 'area';
+    if (!B.st && !B.memo && !hd) { toast('訪問・メモ・手書きメモのどれかを選んでください。'); return; }
     var el = document.getElementById('bkId'), nm = el.options[el.selectedIndex].text;
-    modal('一括クリアの確認', '<div class="bcr"><span>対象</span><b>' + (B.scope === 'area' ? '区域' : '建物') + '「' + esc(nm) + '」</b></div><div class="bcr"><span>消す項目</span><b>' + (B.st && B.memo ? '訪問とメモ' : (B.st ? '訪問' : 'メモ')) + '</b></div>' + (B.st ? '<div class="bcr"><span>空室の部屋</span><b>' + (B.vac === 'keep' ? '残す' : '消す') + '</b></div>' : '') + (B.memo ? '<div class="bcr"><span>注意・拒否のメモ</span><b>' + (B.flag === 'keep' ? '残す' : '消す') + '</b></div>' : '') + '<div class="note">直前の1回分は「元に戻す」で復元できます。</div>', 'クリアする', function () {
-      after(api('bulkClear', { scopeType: /^p:/.test(String(B.id)) ? 'parent' : B.scope, scopeId: String(B.id).replace(/^p:/, ''), clearStatus: B.st, clearMemo: B.memo, keepVacantStatus: B.vac === 'keep', keepFlaggedMemo: B.flag === 'keep' }), function (r) { return r.count + '件をクリアしました(元に戻せます)。'; }, function () { C.prog = null; if (SADO.forgetAreas) SADO.forgetAreas(); loadBulk(); });
+    modal('一括クリアの確認', '<div class="bcr"><span>対象</span><b>' + (B.scope === 'area' ? '区域' : '建物') + '「' + esc(nm) + '」</b></div><div class="bcr"><span>消す項目</span><b>' + bkWhat(B.st, B.memo, hd) + '</b></div>' + (B.st ? '<div class="bcr"><span>空室の部屋</span><b>' + (B.vac === 'keep' ? '残す' : '消す') + '</b></div>' : '') + (B.memo ? '<div class="bcr"><span>注意・拒否のメモ</span><b>' + (B.flag === 'keep' ? '残す' : '消す') + '</b></div>' : '') + '<div class="note">直前の1回分は「元に戻す」で復元できます。</div>', 'クリアする', function () {
+      after(api('bulkClear', { scopeType: /^p:/.test(String(B.id)) ? 'parent' : B.scope, scopeId: String(B.id).replace(/^p:/, ''), clearStatus: B.st, clearMemo: B.memo, clearHand: hd, keepVacantStatus: B.vac === 'keep', keepFlaggedMemo: B.flag === 'keep' }), function (r) { return r.count + '件' + (hd ? '・手書きメモ' + (r.handCount || 0) + '本' : '') + 'をクリアしました(元に戻せます)。'; }, function () { C.prog = null; if (SADO.forgetAreas) SADO.forgetAreas(); loadBulk(); });
     });
   }
   // ---------- アカウント(ユーザー・グループ) ----------
@@ -538,7 +541,7 @@
         stRow('ピンの色の決まり', '建物ごとに、各部屋の訪問状況から色を決めます。色は上の「訪問状況の選択肢」の色です。完了: 完了扱いの部屋が下の割合以上(いちばん多い完了扱いの状況の色)／途中: 訪問した部屋がある(いちばん多い状況の色)／未訪問: それ以外(未訪問の色)。', '<div class="row"><label for="st-pinDoneThreshold">完了にする割合　</label>' + sel('pinDoneThreshold', [['100', '全部屋(100%)'], ['90', '90%以上'], ['80', '80%以上'], ['70', '70%以上'], ['60', '60%以上'], ['50', '50%以上']]) + '</div>' +
           stSw('pinRejectCautionDone', '「注意」「拒否」の部屋を完了扱いにする', 'オンなら、注意・拒否の部屋は訪問していなくても完了扱いです。')) +
         stRow('訪問状況の保存方法', 'すぐに保存: 訪問状況を変えた瞬間に保存します。(おすすめ)<br>まとめて保存: 詳細ウィンドウの「保存」ボタンを押すまで保存しません。', stSeg('statusSaveMode', [['inline', 'すぐに保存'], ['manual', 'まとめて保存']])) +
-        stSw('autoRefreshEnabled', '部屋情報の自動更新', '建物の詳細を開いている間、ほかの人の入力を自動で反映します。') +
+        stSw('autoRefreshEnabled', '地図の自動更新', '区域を開いている間、ほかの人の入力(訪問記録・手書きメモ)を自動で地図に反映します。建物の詳細を開いていなくても動きます(メニューを開いているときと、手書きメモを書いているときは休みます)。') +
         stRow('更新の間隔', '間隔を短くするほど、アクセスが増えて重くなります。人数が多いときは15秒以上をおすすめします。', sel('autoRefreshIntervalSec', [['5', '5秒'], ['10', '10秒'], ['15', '15秒'], ['30', '30秒'], ['60', '60秒']])) +
         stSw('onboardingHelpEnabled', 'サイトを開いたときにヘルプを表示', 'はじめて開いた端末に、ヘルプ(使い方)を表示します。') +
         stSw('showRejectMemo', '拒否のメモを全員に表示', 'オフのときは、「拒否」の部屋のメモは区域係だけが見られます。オンにすると、奉仕者・編集者にも表示します(編集は区域係だけです)。') +
@@ -672,6 +675,7 @@
       ['area', '区域を開く', ol(['画面下の「区域」を押し、「会衆」「グループ」「個人」のタブから担当の区域を選びます。「区域一覧」ではすべての区域を見られ、区分(' + esc(cn) + ')で切り替えます。', '大きな区域(親区域)を開くと、中の小さな区域(子区域)の枠が地図に出ます。記録するときは、地図の枠をタップして子区域を選びます。', '左上の矢印(‹)で、区域の選択を解除して全体の地図に戻ります。'])],
       ['record', '訪問状況を記録する', ul(['一軒家などの丸は、設定によって、タップするたびに状況が進むか、詳細ウィンドウが開きます(管理 → 動作設定「一軒家のタップ」/各自の「設定」)。', 'ピンの建物(集合住宅)は、タップすると詳細ウィンドウが開き、部屋ごとに状況を選びます。', '保存のしかたは動作設定で決まります。「すぐ保存」なら押した時点で、「保存ボタンで保存」なら「保存(n)」を押したときに送信されます。', '区域係は、部屋ごとに「拒否」「注意」の印とメモを付けられます。'])],
       ['offline', '電波のない場所で使う', ul(['一度開いた区域は、端末に保存されます。電波がない間の記録は端末に残り、電波が戻ると自動で送信されます。', '地図の画像も見られるようにするには、電波のある場所で、区域カードの雲のマーク →「オフラインでも使用」を押します(保存が終わると書類のマークに変わります)。', '「' + esc(apt) + '」など建物の一覧を開く区分では、雲のマークは「オフラインでも使用」だけです(印刷用のPDF・画像はありません)。'])],
+      ['hand', '手書きメモを書く', ul(['子区域(またはアパートなど親区域のない区域)を開くと、地図の左下にペンのボタンが出ます。押すと手書きメモを書けます。', '色(8色)・太さ(細・中・太)を選んで書きます。「消しゴム」でなぞった線を1本ずつ消せ、「戻す」で直前の操作を取り消せます。書き終えたら「完了」を押すと、まとめて送信されます(電波がないときは、つながったときに送ります)。', 'Apple Pencil で書くと、ペンだけで書ける状態に切り替わり、指は地図の移動・拡大に使えます(手のひらが当たっても線は引かれません)。ペンのない端末では1本指で書き、2本指で地図を動かします。', 'メモは全員に見え、全員が書いたり消したりできます。書いていないときは、メモの線を押しても下の建物が反応します。', '消しゴムで消した線は、区域係が書く画面の「消した線を戻す」で元に戻せます。一括クリアでまとめて消すこともできます。'])],
       ['report', '気づいたことを報告する', ul(['画面下の「報告」から、区分 → 区域 → 建物 の順に場所を選び、内容を書いて送ります。場所はわかる範囲でかまいません。', '親区域の「(全体)」も選べます。建物を選ぶときは、子区域を選んでください。', '送った報告は、区域係が「管理」→「報告一覧」で確認します。'])],
       ['prefs', '各自の設定(見た目・使い方)', ul(['「設定」で、文字の大きさ・テーマ(明るい/暗い/自動)・画面のレイアウト(1〜3)・入力のスタイル・一軒家のタップ・地図に表示する区域(すべて/担当だけ)を変えられます。設定はアカウントごとに保存され、別の端末でも同じになります。', '地図右下のスイッチ(' + esc(cn) + ')で、区分ごとの枠の表示を切り替えられます(端末ごと)。編集モードでは、重なった枠から選びやすくするのに使えます。'])],
       ['map', '地図の操作', ul(['右上(画面レイアウト2では右下)の◎で現在地へ移動し、現在地を追いかけます。追いかけている間にもう一度押すと、端末の向きに合わせて地図が回ります。もう一度押すと北が上に戻ります。', '2本指で回すと、地図を自由に回せます。北を上に戻すボタンが出ます。', '左下のボタンで、地図の種類(国土地理院・OpenStreetMap・航空写真など)を切り替えられます。', '建物詳細の「経路」で、Googleマップの道案内を開けます。'])]
@@ -679,7 +683,7 @@
     h += sec('区域係・編集者の機能', [
       ['edit', '地図の編集モード', ul(['画面下の「編集」または管理の「地図で編集する」で入ります。画面の外枠が赤くなります。', '区域を選ぶと、2行目に「＋一軒家」「＋集合住宅」「複数選択」(区域係は「境界変更」も)が出ます。地図をタップして建物を置き、ピンをドラッグして位置を直します。', '<b>複数選択</b>: 建物をタップして選ぶか、「四角で選ぶ」をオンにして地図をなぞると、まとめて選べます。「削除」でまとめて削除し、「削除済みを戻す」で元に戻せます。', '<b>境界変更</b>(区域係): 区域の枠の角をドラッグして形を直します。枠の中に入った建物は、自動でその区域に移ります(' + esc(apt) + 'の仲間の区分は除く)。', '1行目の「＋親区域」「＋子区域」「＋' + esc(apt) + '区域」で、新しい区域を描いて追加できます(区域係)。', '最後に「保存して終了」を押します。「戻す」で1つずつ取り消せます。'])],
       ['admAreas', '管理: 区域管理', ul(['区域の使用開始・終了、担当(会衆・グループ・個人)、使用開始日を設定します。', '期限(終了日、または開始日から動作設定の月数)が来た区域は、自動で使用が終わります。', '「使用中の区域のみ表示」で、一覧を絞れます。', '<b>並び替え</b>: 同じ行の右端の「並び替え」で、区域の順番を↑↓で入れ替えます。親区域の並び(区分ごと)と、「子区域 ›」で開く子区域の並びを変えられます。「番号順にそろえる」で、名前の番号順に戻せます。保存すると、区域メニュー・区域管理・報告の並びに反映されます。'])],
-      ['admBulk', '管理: 一括クリア', ul(['年度の切り替えなどで、区域の訪問状況やメモをまとめて消します。対象範囲(区分・親区域・区域)を選んで実行します。', '直前の1回は「元に戻す」で戻せます。'])],
+      ['admBulk', '管理: 一括クリア', ul(['年度の切り替えなどで、区域の訪問状況・メモ・手書きメモをまとめて消します(手書きメモは区域単位のときだけ選べます)。対象範囲(区分・親区域・区域)を選んで実行します。', '直前の1回は「元に戻す」で戻せます。'])],
       ['admReports', '管理: 報告一覧', ul(['奉仕者から届いた報告を読みます。対応したら削除してください。'])],
       ['admEdit', '管理: 区域編集(メニュー内で編集する)', ul(['区域の名前・区分・所属の変更、建物のまとめての移動、非表示・元に戻す・完全に削除ができます。', '完全に削除すると、中の建物・部屋・記録ごと消え、元に戻せません。迷ったら「非表示」にしてください。'])],
       ['admAcc', '管理: アカウント', ul(['ログインするユーザー(奉仕者・編集者・区域係)とグループを管理します。「会衆」は全員が入る特別なグループです。', 'パスワードを忘れた人は、ここで新しいパスワードを設定し直します。'])],
@@ -836,7 +840,7 @@
       case 'delReport': opt(function () { return api('deleteReport', { reportId: v }); }, null, function () {}, function () { var el = document.querySelector('[data-act="ad:delReport"][data-v="' + v + '"]'); var row = el && el.closest('.fxg'); if (row) { var cnt = document.querySelector('#adBody .cnt'); row.remove(); if (cnt) cnt.textContent = Math.max(0, (+cnt.textContent || 1) - 1); } }); break;
       case 'bulk': bulkRun(); break;
       case 'bkScope': B.scope = v; B.id = ''; B.area = ''; C.bkB = null; drawBulk(); break;
-      case 'undoBulk': modal('元に戻す', '<div class="note">直前の一括クリアで消した記録を元に戻します。</div>', '元に戻す', function () { after(api('undoBulk'), function (r) { return r.count + '件を元に戻しました。'; }, function () { C.prog = null; if (SADO.forgetAreas) SADO.forgetAreas(); loadBulk(); }); }); break;
+      case 'undoBulk': modal('元に戻す', '<div class="note">直前の一括クリアで消した記録を元に戻します。</div>', '元に戻す', function () { after(api('undoBulk'), function (r) { return r.count + '件' + (r.handCount ? '・手書きメモ' + r.handCount + '本' : '') + 'を元に戻しました。'; }, function () { C.prog = null; if (SADO.forgetAreas) SADO.forgetAreas(); loadBulk(); }); }); break;
       // アカウント
       case 'uEdit': A.editU = true; A.ud = {}; drawUsers(); break;
       case 'uCancel': A.editU = false; A.ud = {}; drawUsers(); break;
