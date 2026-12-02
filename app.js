@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v131'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v132'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -544,7 +544,7 @@
       if (S.edit) { if (SADO.hideFrame && SADO.hideFrame(id)) return; if (!C.shown(a)) return; frameLayer.addLayer(L.polygon(geomToLatLngs(f.geometry), fopt({ color: '#ef6c00', weight: 2, dashArray: '2 5', fill: false, interactive: false }))); return; }
       if (!C.shown(a)) return; var fs = frameStyle(a);
       var poly = L.polygon(geomToLatLngs(f.geometry), fopt({ color: fs.color, weight: 2, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity }));
-      if (!map || map.getZoom() >= FRAME_PARENT_BELOW) flabel(poly, a.areaName, { permanent: true, direction: 'center', offset: [0, a.parentId ? 8 : 0], className: lbCls(a.inUse, a.assigned, a) });
+      if ((!map || map.getZoom() >= FRAME_PARENT_BELOW) && !a.parentId) flabel(poly, a.areaName, { permanent: true, direction: 'center', className: lbCls(a.inUse, a.assigned, a) }); // 小さな区域(子区域)の名前は、大きな区域(親区域)を選ぶまで出さない
       poly.on('click', function () { var pa0 = a.parentId && areaById(a.parentId); if (pa0 && pa0.isParent) selectParent(a.parentId); else selectArea(id); }); // 何も選んでいないときは、まず大きな区域を選ぶ
       frameLayer.addLayer(poly);
     });
@@ -955,7 +955,7 @@
   // 子区域(または親区域のない区域)を開いたとき、地図に手書きでメモを書ける。線は地図の座標で保存するので、拡大・回転してもずれない。
   // 書いている間は端末に溜め、「完了」で1回だけ送る(訪問記録と同じ送信の仕組み。電波がなければ、つながったときに送る)。
   // Apple Pencil で書くと「ペンだけで書く」に切り替わり、指は地図の移動に使える。ペンがない端末では1本指で書き、2本指で地図を動かす
-  var HAND_COLORS = ['#212121', '#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#fdd835', '#ffffff'], HAND_WIDTHS = [[1.5, '1', 4], [3, '2', 6], [6, '3', 9], [10, '4', 13], [16, '5', 18]]; // 太さ5段階 [拡大率18での太さ(px), 名前, 窓の丸の大きさ]。1・2・3 は以前の細・中・太。最初は3
+  var HAND_COLORS = ['#212121', '#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#fdd835', '#ffffff'], HAND_WIDTHS = [[1.5, '1', 4], [3, '2', 6], [6, '3', 9], [9, '4', 12], [14, '5', 16]]; // 太さ5段階 [拡大率18での太さ(px), 名前, 窓の丸の大きさ]。1・2・3 は以前の細・中・太。最初は3
   var H = { on: false, area: null, color: '#e53935', width: 6, op: 0.7, penSkip: false, penDown: false, eraser: false, penOnly: false, add: {}, del: {}, undo: [], rev: 0, layer: null, renderer: null, sig: '', dec: {}, cur: null, ptrs: {}, multi: false };
   function handArea() { if (!S.cur || S.edit || !S.user) return null; if (S.merged) return S.sub || null; var d = S.data[S.cur]; return d && !d.merged ? S.cur : null; }
   // 座標の文字列化(Google の polyline と同じ方式。緯度経度を100万倍して、前の点との差を並べる)
@@ -974,7 +974,7 @@
       H.layer.addLayer(L.polyline(ll, o));
     });
   }
-  // 線の太さ(v130〜): 選んだ太さ(1〜5の5段階: 1.5・3・6・10・16)は「拡大率18(子区域を開いたときの拡大率)での太さ」。どの拡大率で書いても同じ太さの線になり、地図と一緒に拡大・縮小する
+  // 線の太さ(v130〜): 選んだ太さ(1〜5の5段階: 1.5・3・6・9・14)は「拡大率18(子区域を開いたときの拡大率)での太さ」。どの拡大率で書いても同じ太さの線になり、地図と一緒に拡大・縮小する
   // (拡大率19で2倍、17で半分)。z は書いたときの拡大率の記録で、太さには使わない。細すぎ・太すぎにならないよう 0.5〜60px に収める
   var HAND_ZREF = 18;
   function handWeight(h) { var w = Number(h.w) || 3; if (!map) return w; return Math.max(0.5, Math.min(60, w * Math.pow(2, map.getZoom() - HAND_ZREF))); }
@@ -1060,7 +1060,7 @@
   // ペンが触れたら「ペンだけで書く」に切り替える(指は地図の操作に)。切り替えた最初のタッチは線を引かない(H.penSkip。ペンを離すと解除)
   function handPenMode() {
     if (H.penOnly) return; H.penOnly = true; H.penSkip = true; H.cur = null; handCanvasClear(); if (map && map.dragging) map.dragging.enable(); handBar();
-    toast('ペンを認識しました。次のタッチから、ペンだけで書けます(指で地図を動かせます)。', 3000);
+    toast('ペンを認識しました', 2500);
   }
   function handDown(e) {
     if (!H.on || !map || !handInMap(e)) return;
@@ -1594,7 +1594,7 @@
   // ---------- 地図タイルの事前保存(地理院タイルのみ) ----------
   function lonToX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
   function latToY(lat, z) { var r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z)); }
-  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v131: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
+  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v132: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
   function tileDone() { try { return JSON.parse(localStorage.getItem('sado-tiles-done') || '{}'); } catch (e) { return {}; } }
   function tileMark(key) { var d = tileDone(); d[key] = Date.now(); try { localStorage.setItem('sado-tiles-done', JSON.stringify(d)); } catch (e) {} }
   var tileRT = null; function tileRender() { if (tileRT) return; tileRT = setTimeout(function () { tileRT = null; if ($('#home').classList.contains('hidden')) return;
