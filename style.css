@@ -901,3 +901,20 @@ body.hand-on #map.leaflet-container{touch-action:none}
 @supports (aspect-ratio:1/1){#handPop .hsw{-webkit-flex:0 1 30px;flex:0 1 30px;min-width:22px;width:auto;height:auto;aspect-ratio:1/1}}
 #handOp,#handOp:focus{border:0;border-radius:0;padding:0;box-shadow:none;outline:none}
 #handOp:focus-visible::-webkit-slider-thumb{outline:2px solid var(--primary);outline-offset:2px}
+/* v130: 表示サイズを大きくしたときのボタンの大きさを控えめにする(文字は 16→24px と 1.5倍になるが、ボタンは最大 1.2倍まで)。
+   文字が入るボタン(.btn・切り替え・訪問記録など)は、中の文字に合わせて自然に高くなるので、文字がはみ出すことはない */
+html[data-font="1"],html[data-font="2"]{--bk:.96}html[data-font="3"]{--bk:1}html[data-font="4"]{--bk:1.05}html[data-font="5"]{--bk:1.1}html[data-font="6"]{--bk:1.15}html[data-font="7"]{--bk:1.2}
+/* 手書きメモの「色」「太さ」の窓も表示サイズに合わせる(色の丸・すき間・濃さのバー・太さのボタン)。画面に入らないときは色を4つずつ2段に並べる */
+#handPop{--sw:calc(30px * var(--bk));--sg:calc(6px * var(--bk));gap:var(--sg);padding:calc(6px * var(--bk)) calc(8px * var(--bk));border-radius:calc(24px * var(--bk))}
+#handPop.hcol{gap:calc(8px * var(--bk));padding:calc(8px * var(--bk)) calc(10px * var(--bk));border-radius:calc(18px * var(--bk))}
+#handPop .hsrow{display:grid;grid-template-columns:repeat(8,var(--sw));gap:var(--sg);-webkit-justify-content:start;justify-content:start}
+#handPop .hsrow.h4{grid-template-columns:repeat(4,var(--sw))}
+#handPop .hsw,#handPop .hsrow .hsw{-webkit-flex:none;flex:none;width:var(--sw);height:var(--sw);min-width:0;aspect-ratio:auto}
+#handPop .hopl,#handPop .hoprow b{font-size:.8em}
+#handPop .hoprow{gap:calc(8px * var(--bk))}
+#handOp{height:calc(28px * var(--bk))}
+#handOp::-webkit-slider-runnable-track{height:calc(10px * var(--bk));border-radius:calc(5px * var(--bk))}
+#handOp::-moz-range-track{height:calc(10px * var(--bk))}
+#handOp::-webkit-slider-thumb{width:calc(24px * var(--bk));height:calc(24px * var(--bk));margin-top:calc(-8px * var(--bk))}
+#handOp::-moz-range-thumb{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#handPop .hwb{min-width:calc(46px * var(--bk));height:auto;min-height:calc(34px * var(--bk));border-radius:calc(17px * var(--bk));padding:2px calc(9px * var(--bk));gap:calc(5px * var(--bk))}
