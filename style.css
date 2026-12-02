@@ -759,9 +759,9 @@ details.gd[open]>summary::before{transform:rotate(90deg)}
 html,body{touch-action:pan-x pan-y}
 .leaflet-container{touch-action:none}
 /* v117: 選んだ区域の外を覆う面(ライトは白く、ダーク・航空写真は暗く)と、同じ大きな区域の中の、選んでいない小さな区域のしま模様 */
-.sado-veil{fill:#ffffff;fill-opacity:.58}
-html[data-theme="dark"] .sado-veil{fill:#000000;fill-opacity:.5}
-html[data-sat="1"] .sado-veil{fill:#000000;fill-opacity:.45}
+.sado-veil{fill:#ffffff;fill-opacity:.58;fill-opacity:var(--veil-l,.58)}
+html[data-theme="dark"] .sado-veil{fill:#000000;fill-opacity:.5;fill-opacity:var(--veil-d,.5)}
+html[data-sat="1"] .sado-veil{fill:#000000;fill-opacity:.45;fill-opacity:var(--veil-s,.45)}
 .kid-other{fill:url(#sadoHatch);fill-opacity:1}
 #sadoHatch .hb{fill:#ffffff;fill-opacity:.3}
 #sadoHatch .hl{stroke:#5f6368;stroke-opacity:.4;stroke-width:1.6}
@@ -918,3 +918,7 @@ html[data-font="1"],html[data-font="2"]{--bk:.96}html[data-font="3"]{--bk:1}html
 #handOp::-webkit-slider-thumb{width:calc(24px * var(--bk));height:calc(24px * var(--bk));margin-top:calc(-8px * var(--bk))}
 #handOp::-moz-range-thumb{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
 #handPop .hwb{min-width:calc(46px * var(--bk));height:auto;min-height:calc(34px * var(--bk));border-radius:calc(17px * var(--bk));padding:2px calc(9px * var(--bk));gap:calc(5px * var(--bk))}
+/* v131: 太さを5段階にしたので、太さの窓のボタンは「丸の下に数字」の縦並びにして幅を詰める(大きい表示サイズでもスマホの画面に入る) */
+#handPop:not(.hcol){-webkit-flex-wrap:wrap;flex-wrap:wrap}
+#handPop .hwb{-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-end;justify-content:flex-end;min-width:calc(40px * var(--bk));min-height:calc(46px * var(--bk));padding:calc(4px * var(--bk)) calc(4px * var(--bk)) calc(3px * var(--bk));gap:calc(3px * var(--bk));border-radius:calc(12px * var(--bk));line-height:1}
+#handPop .hwb .hdot{-webkit-flex:none;flex:none}

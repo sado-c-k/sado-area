@@ -519,7 +519,7 @@
   }
   function loadSettings() {
     api('getSettings').then(function (s) {
-      var DF = { areaProgressView: 'graph', mapProgressMode: 'simple', pinDoneThreshold: '100', pinRejectCautionDone: 'true', houseTapMode: 'direct', statusSaveMode: 'inline', autoRefreshEnabled: 'true', showRejectMemo: 'false', showCautionMemo: 'false', analysisEnabled: 'true', frameColorK: '#1a73e8', frameFillK: '4', frameColorA: '#8e24aa', frameFillA: '6', frameColorUse: '#188038', frameFillUse: '12', autoRefreshIntervalSec: '15', mapRotationEnabled: 'true', menuTitleEnabled: 'true', pinShadowEnabled: 'true', onboardingHelpEnabled: 'false', inputTheme: '3', logoMode: 'default', logoImage: '', mapTileSource: 'gsipale', mapInitMode: 'all', mapTileUrl: '', mapTileAttribution: '' };
+      var DF = { areaProgressView: 'graph', mapProgressMode: 'simple', pinDoneThreshold: '100', pinRejectCautionDone: 'true', houseTapMode: 'direct', statusSaveMode: 'inline', autoRefreshEnabled: 'true', veilOpacity: '60', showRejectMemo: 'false', showCautionMemo: 'false', analysisEnabled: 'true', frameColorK: '#1a73e8', frameFillK: '4', frameColorA: '#8e24aa', frameFillA: '6', frameColorUse: '#188038', frameFillUse: '12', autoRefreshIntervalSec: '15', mapRotationEnabled: 'true', menuTitleEnabled: 'true', pinShadowEnabled: 'true', onboardingHelpEnabled: 'false', inputTheme: '3', logoMode: 'default', logoImage: '', mapTileSource: 'gsipale', mapInitMode: 'all', mapTileUrl: '', mapTileAttribution: '' };
       for (var dk in DF) if (s[dk] === undefined || s[dk] === null || s[dk] === '' && dk !== 'logoImage' && dk !== 'mapTileUrl' && dk !== 'mapTileAttribution') s[dk] = DF[dk];
       ['pinRejectCautionDone', 'autoRefreshEnabled', 'mapRotationEnabled', 'menuTitleEnabled', 'pinShadowEnabled', 'onboardingHelpEnabled', 'showRejectMemo', 'showCautionMemo', 'analysisEnabled'].forEach(function (k) { s[k] = String(s[k]); });
       CT = JSON.parse(JSON.stringify(SADO.cats())).map(function (c) { c.old = c.name; return c; }); CT = CT.filter(function (c) { return c.kind !== 'A'; }).concat(CT.filter(function (c) { return c.kind === 'A'; })); CT0 = JSON.stringify(ctList());
@@ -547,6 +547,7 @@
         stSw('showRejectMemo', '拒否のメモを全員に表示', 'オフのときは、「拒否」の部屋のメモは区域係だけが見られます。オンにすると、奉仕者・編集者にも表示します(編集は区域係だけです)。') +
         stSw('showCautionMemo', '注意のメモを全員に表示', 'オフのときは、「注意」の部屋のメモは区域係だけが見られます。オンにすると、奉仕者・編集者にも表示します(編集は区域係だけです)。') +
         stRow('区域の分類と色と透過', '区域の区分の名称と、枠の色・枠の中の色の濃さ(0〜60%)の変更ができます。区分は追加・並べ替え・削除ができますが、区域が残っている分類は削除できません。', '<div id="ctBox"></div>' + [['Use', '使用中の区域']].map(function (f) { return '<div class="row" style="margin-top:6px"><span style="min-width:6.5em">' + f[1] + '</span><input type="color" id="st-frameColor' + f[0] + '" value="' + esc(s['frameColor' + f[0]]) + '"> <span class="note">濃さ</span><input type="number" min="0" max="60" style="width:64px" id="st-frameFill' + f[0] + '" value="' + esc(s['frameFill' + f[0]]) + '"><span class="note">%</span></div>'; }).join('')) +
+        stRow('選んだ区域の外の覆いの濃さ', '区域を選んだとき、区域の外側を白く(ダーク・航空写真では暗く)覆う濃さです。0%にすると覆いません。ダーク・航空写真では、ここで選んだ濃さより少し薄くなります。「設定を保存」でその場で変わります。', sel('veilOpacity', [['0', '0%(覆わない)'], ['10', '10%'], ['20', '20%'], ['30', '30%'], ['40', '40%'], ['50', '50%'], ['60', '60%(標準)'], ['70', '70%'], ['80', '80%'], ['90', '90%']])) +
         stSw('menuTitleEnabled', 'メニューのタイトル', '各メニューの上に、アプリの名前(例: 佐渡区域)を表示します。オフにすると表示しません。') +
         stSw('mapRotationEnabled', 'マップの回転', '2本指で地図を回したり、現在地の向きに合わせて地図を回したりする機能です。') +
         stSw('pinShadowEnabled', 'ピンの影', '地図のピンに影をつけます。オフにすると、地図の拡大・縮小が軽くなります。') +
@@ -564,7 +565,7 @@
       var rn = cl.filter(function (c) { return c.old && c.old !== c.name; }).map(function (c) { return '「' + c.old + '」→「' + c.name + '」'; }), keptOld = cl.map(function (c) { return c.old; }), del = JSON.parse(CT0).filter(function (c) { return keptOld.indexOf(c.old) < 0; }).map(function (c) { return '「' + c.old + '」'; });
       if ((rn.length || del.length) && !window.confirm((rn.length ? '分類名を変えます: ' + rn.join('、') + '\nその分類の区域の区分も、まとめて書き換えます。\n' : '') + (del.length ? '分類を削除します: ' + del.join('、') + '\n' : '') + 'よろしいですか?')) return;
     }
-    var vals = {}, ids = ['appTitle', 'mapTileSource', 'mapTileUrl', 'mapTileAttribution', 'mapLat', 'mapLng', 'mapZoom', 'autoEndMonths', 'fiscalStartMonth', 'logDocId', 'downloadFolderId', 'pinDoneThreshold', 'autoRefreshIntervalSec', 'frameColorUse', 'frameFillUse'];
+    var vals = {}, ids = ['appTitle', 'mapTileSource', 'mapTileUrl', 'mapTileAttribution', 'mapLat', 'mapLng', 'mapZoom', 'autoEndMonths', 'fiscalStartMonth', 'logDocId', 'downloadFolderId', 'pinDoneThreshold', 'autoRefreshIntervalSec', 'veilOpacity', 'frameColorUse', 'frameFillUse'];
     ids.forEach(function (k) { vals[k] = val('st-' + k); });
     vals.logoImage = ST.logoImage || '';
     ['logoMode', 'mapInitMode', 'inputTheme', 'houseTapMode', 'areaProgressView', 'mapProgressMode', 'statusSaveMode'].forEach(function (k) { vals[k] = String(ST[k]); });
@@ -572,6 +573,7 @@
     vals.visitStatusList = JSON.stringify(VS.map(function (x) { return { id: x.id, label: x.label, visited: !!x.visited, done: !!x.done, color: x.color }; }));
     toast('保存しました。');
     api('saveSettings', { values: vals }).then(function () {
+      var gs = SADO.S && SADO.S.settings; if (gs) { gs.veilOpacity = Number(vals.veilOpacity); if (SADO.applySettingsNow) SADO.applySettingsNow(); } // 区域の外の覆いの濃さは、その場で変える
       if (!cDirty) return;
       return api('saveCategories', { list: cl }).then(function (r) {
         toast('区域の分類を保存しました。' + (r && r.renamed ? '(区域 ' + r.renamed + '件の区分を書き換えました)' : ''), 3500);
@@ -675,7 +677,7 @@
       ['area', '区域を開く', ol(['画面下の「区域」を押し、「会衆」「グループ」「個人」のタブから担当の区域を選びます。「区域一覧」ではすべての区域を見られ、区分(' + esc(cn) + ')で切り替えます。', '大きな区域(親区域)を開くと、中の小さな区域(子区域)の枠が地図に出ます。記録するときは、地図の枠をタップして子区域を選びます。', '左上の矢印(‹)で、区域の選択を解除して全体の地図に戻ります。'])],
       ['record', '訪問状況を記録する', ul(['一軒家などの丸は、設定によって、タップするたびに状況が進むか、詳細ウィンドウが開きます(管理 → 動作設定「一軒家のタップ」/各自の「設定」)。', 'ピンの建物(集合住宅)は、タップすると詳細ウィンドウが開き、部屋ごとに状況を選びます。', '保存のしかたは動作設定で決まります。「すぐ保存」なら押した時点で、「保存ボタンで保存」なら「保存(n)」を押したときに送信されます。', '区域係は、部屋ごとに「拒否」「注意」の印とメモを付けられます。'])],
       ['offline', '電波のない場所で使う', ul(['一度開いた区域は、端末に保存されます。電波がない間の記録は端末に残り、電波が戻ると自動で送信されます。', '地図の画像も見られるようにするには、電波のある場所で、区域カードの雲のマーク →「オフラインでも使用」を押します(保存が終わると書類のマークに変わります)。', '「' + esc(apt) + '」など建物の一覧を開く区分では、雲のマークは「オフラインでも使用」だけです(印刷用のPDF・画像はありません)。'])],
-      ['hand', '手書きメモを書く', ul(['子区域(またはアパートなど親区域のない区域)を開くと、地図の左下にペンのボタンが出ます。押すと、ボタンが上に伸びて道具が並びます(下から: 色・太さ・消しゴム・戻す・完了)。', '「色」「太さ」を押すと、横に選ぶ窓が出ます(最初は赤・中)。色の窓の下の「濃さ」のバーで、線の濃さ(透け具合)を変えられます(最初は70%)。窓が出ているときに地図をタップすると、窓が閉じるだけで線は引かれません。線の太さは、どの拡大率で書いても同じ太さになり、地図と一緒に拡大・縮小します(区域を開いたときの拡大率で、選んだ太さになります)。', '消しゴムでなぞった線を1本ずつ消せます(消した線は完全に削除されます)。↶(戻す)で直前の操作を取り消せます。書き終えたら「完了」(またはいちばん下のペン)を押すと、まとめて送信されます(電波がないときは、つながったときに送ります)。', 'Apple Pencil で書くと、ペンだけで書ける状態に切り替わり、指は地図の移動・拡大に使えます(手のひらが当たっても線は引かれません)。ペンのない端末では1本指で書き、2本指で地図を動かします。', 'メモは全員に見え、全員が書いたり消したりできます。書いていないときは、メモの線を押しても下の建物が反応します。一括クリアでまとめて消すこともできます。'])],
+      ['hand', '手書きメモを書く', ul(['子区域(またはアパートなど親区域のない区域)を開くと、地図の左下にペンのボタンが出ます。押すと、ボタンが上に伸びて道具が並びます(下から: 色・太さ・消しゴム・戻す・完了)。', '「色」「太さ」を押すと、横に選ぶ窓が出ます(最初は赤・太さ3)。太さは1〜5の5段階です。色の窓の下の「濃さ」のバーで、線の濃さ(透け具合)を変えられます(最初は70%)。窓が出ているときに地図をタップすると、窓が閉じるだけで線は引かれません。線の太さは、どの拡大率で書いても同じ太さになり、地図と一緒に拡大・縮小します(区域を開いたときの拡大率で、選んだ太さになります)。', '消しゴムでなぞった線を1本ずつ消せます(消した線は完全に削除されます)。↶(戻す)で直前の操作を取り消せます。書き終えたら「完了」(またはいちばん下のペン)を押すと、まとめて送信されます(電波がないときは、つながったときに送ります)。', 'Apple Pencil などのペンが触れると、ペンだけで書ける状態に切り替わり、指は地図の移動・拡大に使えます(手のひらが当たっても線は引かれません)。ペンを認識した最初のタッチでは線は引かれず、次のタッチから書けます。手書きメモを閉じて開き直すと、ペンの認識はリセットされ、また指でも書けます。ペンのない端末では1本指で書き、2本指で地図を動かします。', 'メモは全員に見え、全員が書いたり消したりできます。書いていないときは、メモの線を押しても下の建物が反応します。一括クリアでまとめて消すこともできます。'])],
       ['report', '気づいたことを報告する', ul(['画面下の「報告」から、区分 → 区域 → 建物 の順に場所を選び、内容を書いて送ります。場所はわかる範囲でかまいません。', '親区域の「(全体)」も選べます。建物を選ぶときは、子区域を選んでください。', '送った報告は、区域係が「管理」→「報告一覧」で確認します。'])],
       ['prefs', '各自の設定(見た目・使い方)', ul(['「設定」で、表示サイズ(文字の大きさが変わり、検索ボックス・地図のボタン・メニューのボタン・建物の詳細の訪問記録のボタン・手書きメモの道具も、文字が入る大きさまで少し大きくなります。地図の建物の丸の大きさは変わりません)・テーマ(明るい/暗い/自動)・画面のテーマ(テーマ1・テーマ3)・入力のスタイル・一軒家のタップ・地図に表示する区域(すべて/担当だけ)を変えられます。設定はアカウントごとに保存され、別の端末でも同じになります。', '地図右下のスイッチ(' + esc(cn) + ')で、区分ごとの枠の表示を切り替えられます(端末ごと)。編集モードでは、重なった枠から選びやすくするのに使えます。'])],
       ['map', '地図の操作', ul(['右上の◎で現在地へ移動し、現在地を追いかけます。追いかけている間にもう一度押すと、端末の向きに合わせて地図が回ります。もう一度押すと北が上に戻ります。', '2本指で回すと、地図を自由に回せます。北を上に戻すボタンが出ます。', '左下のボタンで、地図の種類(国土地理院・OpenStreetMap・航空写真など)を切り替えられます。', '建物詳細の「経路」で、Googleマップの道案内を開けます。'])]
