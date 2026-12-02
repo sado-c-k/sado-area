@@ -801,18 +801,24 @@ body.detail-open #penBtn{display:none}
 #handCanvas{position:absolute;z-index:940;pointer-events:none}
 #handCanvas.hidden{display:none}
 .leaflet-sadoHand-pane,.leaflet-sadoHand-pane *{pointer-events:none!important}
-#handBar{position:fixed;left:8px;right:66px;top:calc(var(--safe-t) + 64px);z-index:1200;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:7px 6px 5px;max-width:560px}
+#handBar{position:absolute;left:10px;bottom:calc(var(--nav) + var(--safe-b) + 160px);z-index:1200;width:46px;max-height:46px;overflow:hidden;display:-webkit-flex;display:flex;-webkit-flex-direction:column-reverse;flex-direction:column-reverse;background:var(--surface);color:var(--text);border-radius:23px;box-shadow:0 2px 12px rgba(0,0,0,.28);transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
+#handBar.open{max-height:320px}
 #handBar.hidden{display:none}
-#handBar .hrow{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;gap:4px;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
-#handBar .hrow+.hrow{margin-top:7px}
-#handBar .hsw{width:27px;height:27px;border-radius:50%;border:2px solid var(--border-strong);padding:0;cursor:pointer;box-shadow:inset 0 0 0 2px var(--surface)}
-#handBar .hsw.on{outline:3px solid var(--primary);outline-offset:1px}
-#handBar .hbtn{min-height:34px;padding:0 6px;border-radius:9px;border:1px solid var(--border);background:var(--surface-3);color:var(--text);font-size:.82em;white-space:nowrap;cursor:pointer;display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;gap:5px}
-#handBar .hbtn.on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-strong);font-weight:600}
-#handBar .hbtn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:600}
-#handBar .hbtn.dis{opacity:.45}
-#handBar .hw i{display:inline-block;border-radius:50%;background:currentColor}
-#handBar .hnote{font-size:.78em;color:var(--text-3);text-align:center;margin-top:6px}
-#handBar .hlink{border:0;background:none;color:var(--primary);text-decoration:underline;font-size:1em;padding:0 2px;cursor:pointer}
+html[data-ui="2"] #handBar{bottom:calc(var(--nav) + var(--safe-b) + 130px)}
+@media (min-width:900px){#handBar{bottom:calc(var(--nav) + 180px)}}
+#handBar .hi{-webkit-flex:0 0 auto;flex:0 0 auto;width:46px;height:50px;border:0;background:transparent;color:var(--text);display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;gap:2px;padding:0;cursor:pointer;font-size:10px;line-height:1}
+#handBar .hi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+#handBar .hi.on{background:var(--primary-soft);color:var(--primary-strong)}
+#handBar .hi.dis{opacity:.38}
+#handBar .hi.hok{color:var(--primary);font-weight:700}
+#handBar .hi.hpen{height:46px;background:var(--primary);color:var(--on-primary);border-radius:50%}
+#handBar .hcur{display:block;width:22px;height:22px;border-radius:50%;border:2px solid var(--border-strong);box-shadow:inset 0 0 0 1.5px var(--surface)}
+#handBar .hdot,#handPop .hdot{display:block;border-radius:50%;background:currentColor}
+#handPop{position:fixed;z-index:1250;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:6px;padding:6px 8px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:24px;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+#handPop.hidden{display:none}
+#handPop .hsw{width:30px;height:30px;border-radius:50%;border:2px solid var(--border-strong);padding:0;cursor:pointer;box-shadow:inset 0 0 0 2px var(--surface)}
+#handPop .hsw.on{outline:3px solid var(--primary);outline-offset:1px}
+#handPop .hwb{min-width:46px;height:34px;border-radius:17px;border:1px solid var(--border);background:var(--surface-3);color:var(--text);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;gap:5px;padding:0 9px;font-size:.82em;cursor:pointer}
+#handPop .hwb.on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-strong);font-weight:600}
 body.hand-on #legend,body.hand-on #frameSw{display:none!important}
 body.hand-on #map{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
