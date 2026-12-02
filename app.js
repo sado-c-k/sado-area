@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v121'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v122'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -952,8 +952,8 @@
   // 子区域(または親区域のない区域)を開いたとき、地図に手書きでメモを書ける。線は地図の座標で保存するので、拡大・回転してもずれない。
   // 書いている間は端末に溜め、「完了」で1回だけ送る(訪問記録と同じ送信の仕組み。電波がなければ、つながったときに送る)。
   // Apple Pencil で書くと「ペンだけで書く」に切り替わり、指は地図の移動に使える。ペンがない端末では1本指で書き、2本指で地図を動かす
-  var HAND_COLORS = ['#212121', '#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#fdd835', '#ffffff'], HAND_WIDTHS = [[3, '細'], [6, '中'], [10, '太']];
-  var H = { on: false, area: null, color: '#e53935', width: 6, eraser: false, penOnly: false, add: {}, del: {}, undo: [], rev: 0, layer: null, renderer: null, sig: '', dec: {}, cur: null, ptrs: {}, multi: false };
+  var HAND_COLORS = ['#212121', '#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#fdd835', '#ffffff'], HAND_WIDTHS = [[1.5, '細'], [3, '中'], [6, '太']];
+  var H = { on: false, area: null, color: '#e53935', width: 3, penDown: false, eraser: false, penOnly: false, add: {}, del: {}, undo: [], rev: 0, layer: null, renderer: null, sig: '', dec: {}, cur: null, ptrs: {}, multi: false };
   function handArea() { if (!S.cur || S.edit || !S.user) return null; if (S.merged) return S.sub || null; var d = S.data[S.cur]; return d && !d.merged ? S.cur : null; }
   // 座標の文字列化(Google の polyline と同じ方式。緯度経度を100万倍して、前の点との差を並べる)
   function handEnc(pts) { var out = '', pl = 0, pg = 0; function e1(v) { v = v < 0 ? ~(v << 1) : (v << 1); var t = ''; while (v >= 0x20) { t += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return t + String.fromCharCode(v + 63); } pts.forEach(function (p) { var la = Math.round(p[0] * 1e6), lg = Math.round(p[1] * 1e6); out += e1(la - pl) + e1(lg - pg); pl = la; pg = lg; }); return out; }
@@ -990,12 +990,18 @@
     var bar = $('#handBar'); if (!bar) return; if (!H.on) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
     var d = S.data[H.area] || {}, adm = S.user && S.user.role === 'admin' && d.handErased > 0;
     bar.innerHTML = '<div class="hrow hcols">' + HAND_COLORS.map(function (c) { return '<button class="hsw' + (!H.eraser && H.color === c ? ' on' : '') + '" data-act="handColor" data-v="' + c + '" style="background:' + c + '" aria-label="色 ' + c + '"></button>'; }).join('') + '</div>' +
-      '<div class="hrow">' + HAND_WIDTHS.map(function (w) { return '<button class="hbtn hw' + (!H.eraser && H.width === w[0] ? ' on' : '') + '" data-act="handWidth" data-v="' + w[0] + '"><i style="width:' + (w[0] + 4) + 'px;height:' + (w[0] + 4) + 'px"></i>' + w[1] + '</button>'; }).join('') +
+      '<div class="hrow">' + HAND_WIDTHS.map(function (w) { return '<button class="hbtn hw' + (!H.eraser && H.width === w[0] ? ' on' : '') + '" data-act="handWidth" data-v="' + w[0] + '"><i style="width:' + (w[0] * 1.6 + 3) + 'px;height:' + (w[0] * 1.6 + 3) + 'px"></i>' + w[1] + '</button>'; }).join('') +
       '<button class="hbtn' + (H.eraser ? ' on' : '') + '" data-act="handEraser">消しゴム</button><button class="hbtn' + (H.undo.length ? '' : ' dis') + '" data-act="handUndo">戻す</button><button class="hbtn primary" data-act="handDone">完了</button></div>' +
       '<div class="hnote">' + (H.penOnly ? 'ペンで書けます。指で地図を動かせます。' : '1本指で書けます。2本指で地図を動かせます。') + (adm ? ' <button class="hlink" data-act="handRestore">消した線を戻す(' + d.handErased + '本)</button>' : '') + '</div>';
-    bar.classList.remove('hidden');
+    bar.classList.remove('hidden'); handBarPlace();
   }
-  // 完了: 書いた線・消した線を、まとめて1つの記録として送る
+  // 道具の窓は、上の検索ボックス(区域名の欄)のすぐ下に、同じ幅で置く(右の◎やコンパスと重ならない)
+  function handBarPlace() {
+    var bar = $('#handBar'), hd = $('#hdr'); if (!bar || bar.classList.contains('hidden')) return;
+    var r = hd && hd.getBoundingClientRect(), vw = window.innerWidth || document.documentElement.clientWidth;
+    if (r && r.height > 0 && r.width > 120) { bar.style.top = Math.round(r.bottom + 8) + 'px'; bar.style.left = '8px'; bar.style.right = Math.max(8, Math.round(vw - r.right)) + 'px'; }
+    else { bar.style.top = ''; bar.style.left = ''; bar.style.right = ''; }
+  }
   function handDone() {
     if (!H.on) return; var aid = H.area, op = { type: 'hand', areaId: aid, label: '手書きメモ', add: Object.keys(H.add).map(function (k) { var h = H.add[k]; return { id: h.id, c: h.c, w: h.w, p: h.p, t: h.t }; }), del: Object.keys(H.del) };
     H.on = false; H.area = null; H.add = {}; H.del = {}; H.undo = []; H.cur = null; H.eraser = false; H.rev++;
@@ -1025,6 +1031,7 @@
     if (e.pointerType === 'pen' && !H.penOnly) { H.penOnly = true; if (map.dragging) map.dragging.enable(); handBar(); toast('ペンだけで書けるようにしました。指で地図を動かせます。', 2500); }
     if (!handIsDrawPtr(e)) return; // ペンだけで書くとき、指は地図の操作に渡す(手のひらが当たっても線は引かれない)
     if (H.penOnly || e.pointerType === 'mouse') { e.preventDefault(); e.stopPropagation(); } // ペン: 地図が動かないように
+    if (e.pointerType === 'pen') H.penDown = true;
     if (e.pointerType === 'touch') { H.ptrs[e.pointerId] = 1; if (Object.keys(H.ptrs).length >= 2) { H.multi = true; H.cur = null; handCanvasClear(); return; } } // 2本指: 書くのをやめて地図の操作にする
     if (H.multi) return;
     var p = handPt(e); if (!p.ll) return;
@@ -1044,6 +1051,7 @@
     if (!H.cur.erase) handLive();
   }
   function handUp(e) {
+    if (e.pointerType === 'pen') H.penDown = false;
     if (e.pointerType === 'touch') { delete H.ptrs[e.pointerId]; if (!Object.keys(H.ptrs).length) H.multi = false; }
     if (!H.on || !H.cur || e.pointerId !== H.cur.pid) return;
     var cur = H.cur; H.cur = null;
@@ -1082,13 +1090,22 @@
     if (!window.confirm('この区域で消しゴムで消した線(' + d.handErased + '本)を、すべて元に戻しますか?')) return;
     api('restoreHand', { areaId: aid }).then(function (r) { toast(r.count + '本の線を元に戻しました。', 2500); return SADO.reloadCur(false); }).then(function () { handBar(); handDraw(true); }, function (e) { toast(e.message, 5000); });
   }
+  // iPad の Safari では、Apple Pencil で書くと、ペンの操作(pointer)とは別に「タッチ」の操作も届き、地図(Leaflet)はタッチで動く。
+  // そこで、書く状態のあいだは、ペンのタッチ(touchType=stylus)と、ペンで書いている最中のタッチ(手のひらなど)を、地図に渡さない
+  function handTouch(e) {
+    if (!H.on) return; var t = e.target, mp = $('#map'); if (!mp || !t || !mp.contains(t) || (t.closest && t.closest('.leaflet-control'))) return;
+    var pen = false, ts = e.changedTouches || []; for (var i = 0; i < ts.length; i++) if (ts[i].touchType === 'stylus') pen = true;
+    if (pen && !H.penOnly) { H.penOnly = true; if (map && map.dragging) map.dragging.enable(); handBar(); }
+    if (pen || H.penDown) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
+  }
   (function () { // 地図の箱より先に受け取る(ペンで書いている間、地図が動かないように)
+    ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function (n) { window.addEventListener(n, handTouch, { capture: true, passive: false }); });
     var root = document.getElementById('appScreen') || document;
     root.addEventListener('pointerdown', handDown, true);
     window.addEventListener('pointermove', handMove, true);
     window.addEventListener('pointerup', handUp, true);
     window.addEventListener('pointercancel', handUp, true);
-    window.addEventListener('resize', function () { if (H.on) handCanvasFit(); });
+    window.addEventListener('resize', function () { if (H.on) { handCanvasFit(); handBarPlace(); } });
   })();
 
   // ---------- 未送信の記録と自動同期 ----------
@@ -1536,7 +1553,7 @@
   // ---------- 地図タイルの事前保存(地理院タイルのみ) ----------
   function lonToX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
   function latToY(lat, z) { var r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z)); }
-  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v121: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
+  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v122: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
   function tileDone() { try { return JSON.parse(localStorage.getItem('sado-tiles-done') || '{}'); } catch (e) { return {}; } }
   function tileMark(key) { var d = tileDone(); d[key] = Date.now(); try { localStorage.setItem('sado-tiles-done', JSON.stringify(d)); } catch (e) {} }
   var tileRT = null; function tileRender() { if (tileRT) return; tileRT = setTimeout(function () { tileRT = null; if ($('#home').classList.contains('hidden')) return;
@@ -1618,7 +1635,7 @@
       case 'handOpen': handOpen(); break;
       case 'handDone': handDone(); break;
       case 'handColor': H.color = v; H.eraser = false; handBar(); break;
-      case 'handWidth': H.width = Number(v) || 6; H.eraser = false; handBar(); break;
+      case 'handWidth': H.width = Number(v) || 3; H.eraser = false; handBar(); break;
       case 'handEraser': H.eraser = !H.eraser; handBar(); break;
       case 'handUndo': handUndo(); break;
       case 'handRestore': handRestore(); break;
