@@ -797,8 +797,8 @@ body.detail-open #penBtn{display:none}
 #handPop .hwb.on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-strong);font-weight:600}
 body.hand-on #legend,body.hand-on #frameSw{display:none!important}
 body.hand-on #map{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* v124: 文字サイズ(設定)に合わせて、検索ボックス・地図のボタン・下のメニュー・メニュー内のボタンの大きさも変える(--bk: ボタンの倍率)。
-   訪問記録のボタン(会えた・留守など)は、文字サイズの影響を受けない大きさに固定する */
+/* v124〜: 表示サイズ(設定)に合わせて、検索ボックス・地図のボタン・下のメニュー・メニュー内のボタン・建物の詳細の訪問記録のボタンの大きさも変える(--bk: ボタンの倍率)。
+   地図の建物の丸の大きさは変えない(app.js) */
 html{--bk:1}
 html[data-font="1"],html[data-font="2"]{--bk:.94}html[data-font="3"]{--bk:1}html[data-font="4"]{--bk:1.1}html[data-font="5"]{--bk:1.2}html[data-font="6"]{--bk:1.3}html[data-font="7"]{--bk:1.4}
 :root{--nav:calc(64px * var(--bk))}
@@ -822,9 +822,9 @@ html[data-ui="3"] #hdrRes{top:calc(60px * var(--bk) + var(--safe-t))}
 html[data-ui="3"] .leaflet-top{top:calc(56px * var(--bk) + var(--safe-t) + 8px)}
 html[data-ui="3"] #sheet{top:calc(56px * var(--bk) + var(--safe-t))!important}
 @media (min-width:900px){html[data-ui="3"] #sheet{top:calc(56px * var(--bk) + var(--safe-t))!important}}
-/* 訪問記録のボタンは固定の大きさ(文字サイズの設定に左右されない) */
-.sp-btn{font-size:13px}.spk.n4 .sp-btn,.spk.n5 .sp-btn{font-size:12.5px}
-#sheet select.rstatus{font-size:16px}
+/* 建物の詳細の訪問記録のボタンも、表示サイズに合わせて大きくする(文字は em で大きくなる。高さもそろえて変える) */
+.sp-btn{min-height:calc(38px * var(--bk))}
+#sheet select.rstatus{min-height:calc(40px * var(--bk))}
 /* ペンのボタンとマップの種類のボタンは、手書きメモの道具と同じ丸い形(角のアールをそろえる) */
 #layerBtn,#penBtn{width:calc(46px * var(--bk));height:calc(46px * var(--bk));border-radius:50%}
 #layerBtn svg,#penBtn svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
@@ -837,3 +837,11 @@ html[data-ui="3"] #sheet{top:calc(56px * var(--bk) + var(--safe-t))!important}
 #handBar .hi svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
 #handBar .hcur{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
 #handBar .hwl{font-size:calc(15px * var(--bk));font-weight:800}
+/* v125: 表示サイズを大きくしたときの崩れを防ぐ(メニューの見出し・切り替えボタン・タブの文字は、一定の大きさで止める。ボタンの高さは倍率に合わせる) */
+.mhead .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mhead button{width:calc(36px * var(--bk));height:calc(36px * var(--bk))}
+html[data-ui="3"] #menu .mhead .menu-back,html[data-ui="3"] #home .mhead .menu-back,html[data-ui="3"] #admin .mhead .menu-back{width:auto;height:auto}
+.segrow button{min-height:calc(40px * var(--bk));font-size:min(.9em, 17px);line-height:1.2}
+.fsr button{min-height:calc(46px * var(--bk))}
+.tabs.fill .tab{font-size:min(.92em, 17px)}
+.htabs button{min-height:calc(38px * var(--bk));font-size:min(1em, 17px)}
