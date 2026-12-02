@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v123'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v124'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -93,7 +93,7 @@
   function applyPrefs(p) {
     p = p || {};
     document.documentElement.setAttribute('data-font', String(p.font) === '1' ? '2' : (p.font || '3')); // 文字サイズは旧GASと同じ 2〜7(小・標準・大・特大・超特大・最大)。古い設定の1は2として扱う
-    document.documentElement.setAttribute('data-ui', p.ui === '2' || p.ui === '3' ? p.ui : '1');
+    document.documentElement.setAttribute('data-ui', p.ui === '3' ? '3' : '1'); // テーマ2は廃止(以前テーマ2にしていた人は、テーマ1になる)
     var th = p.theme || 'auto', dark = th === 'dark' || (th === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   }
@@ -688,7 +688,7 @@
   function updateTitle() {
     handSync();
     document.body.classList.toggle('area-chosen', !!S.cur); if (S.cur) document.body.classList.remove('search-open');
-    var cb = $('#areaClearBtn'); if (cb) cb.classList.toggle('hidden', !S.cur); var hd = $('#hdr'); if (hd) hd.style.left = S.cur ? '64px' : '';
+    var cb = $('#areaClearBtn'); if (cb) cb.classList.toggle('hidden', !S.cur); var hd = $('#hdr'); if (hd) hd.style.left = S.cur ? 'calc(16px + 48px * var(--bk))' : ''; // 左の「戻る」ボタン(文字サイズで大きさが変わる)の右から
     var a = S.cur && areaById(S.cur), t = $('#hdrTitle'), q = $('#hdrQ');
     var sk = S.merged && S.sub && areaById(S.sub); t.textContent = a ? (sk ? sk.areaName : a.areaName + '') : ''; t.style.display = S.cur ? '' : 'none'; if (q) { q.style.display = S.cur ? 'none' : ''; if (S.cur) { q.value = ''; hdrSearch(); } }
   }
@@ -999,14 +999,14 @@
   function handBar() {
     var bar = $('#handBar'), pop = $('#handPop'); if (!bar) return;
     if (!H.on) { bar.classList.remove('open'); bar.classList.add('hidden'); bar.innerHTML = ''; handPop(''); return; }
-    var dot = function (w) { var px = Math.round(w * 1.8 + 3); return '<i class="hdot" style="width:' + px + 'px;height:' + px + 'px"></i>'; };
-    bar.innerHTML = // 下から順に並べる(縦に逆向きに並べる箱なので、最初がいちばん下=ペンのボタンの位置)
+    var wl = (HAND_WIDTHS.filter(function (w) { return w[0] === H.width; })[0] || ['', '中'])[1];
+    bar.innerHTML = // 下から順に並べる(縦に逆向きに並べる箱なので、最初がいちばん下=ペンのボタンの位置)。文字は出さず、絵だけ(太さは今の太さの名前だけ)
       '<button class="hi hpen" data-act="handDone" aria-label="手書きメモを終える">' + HAND_ICO.pen + '</button>' +
-      '<button class="hi' + (H.pop === 'c' ? ' on' : '') + '" data-act="handPop" data-v="c" id="handCBtn" aria-label="色"><i class="hcur" style="background:' + H.color + '"></i><span>色</span></button>' +
-      '<button class="hi' + (H.pop === 'w' ? ' on' : '') + '" data-act="handPop" data-v="w" id="handWBtn" aria-label="太さ">' + dot(H.width) + '<span>太さ</span></button>' +
-      '<button class="hi' + (H.eraser ? ' on' : '') + '" data-act="handEraser" aria-label="消しゴム">' + HAND_ICO.erase + '<span>消す</span></button>' +
-      '<button class="hi' + (H.undo.length ? '' : ' dis') + '" data-act="handUndo" aria-label="戻す">' + HAND_ICO.undo + '<span>戻す</span></button>' +
-      '<button class="hi hok" data-act="handDone" aria-label="完了">' + HAND_ICO.done + '<span>完了</span></button>';
+      '<button class="hi' + (H.pop === 'c' ? ' on' : '') + '" data-act="handPop" data-v="c" id="handCBtn" aria-label="色"><i class="hcur" style="background:' + H.color + '"></i></button>' +
+      '<button class="hi' + (H.pop === 'w' ? ' on' : '') + '" data-act="handPop" data-v="w" id="handWBtn" aria-label="太さ"><b class="hwl">' + wl + '</b></button>' +
+      '<button class="hi' + (H.eraser ? ' on' : '') + '" data-act="handEraser" aria-label="消しゴム">' + HAND_ICO.erase + '</button>' +
+      '<button class="hi' + (H.undo.length ? '' : ' dis') + '" data-act="handUndo" aria-label="戻す">' + HAND_ICO.undo + '</button>' +
+      '<button class="hi hok" data-act="handDone" aria-label="完了">' + HAND_ICO.done + '</button>';
     var was = !bar.classList.contains('hidden'); bar.classList.remove('hidden');
     if (!was) { bar.classList.remove('open'); void bar.offsetHeight; requestAnimationFrame(function () { bar.classList.add('open'); }); } // ペンのボタンから上に伸びる
     handPop(H.pop);
@@ -1530,7 +1530,7 @@
         '<div class="setrow namerow"><div class="grow"><div class="tt">名前</div><div>' + esc(S.user ? S.user.displayName : '') + '<span class="note">　' + esc(roleLabel()) + (S.user && S.user.groupName ? '・' + esc(S.user.groupName) : '') + '</span></div></div><button class="btn danger small" data-act="logout">ログアウト</button></div>' +
         '<div class="setrow"><div class="tt">文字サイズ<span class="cntb">' + FS[+fv - 2] + '</span></div><div class="fsr">' + [2, 3, 4, 5, 6, 7].map(function (n) { return '<button class="' + (fv === String(n) ? 'on' : '') + '" data-act="prefFont" data-v="' + n + '"><span style="font-size:' + (8 + n * 2) + 'px">あ</span></button>'; }).join('') + '</div></div>' +
         '<div class="setrow"><div class="tt">画面モード</div>' + seg('prefTheme', p.theme || 'auto', [['light', 'ライト'], ['dark', 'ダーク'], ['auto', '端末に合わせる']]) + '</div>' +
-        '<div class="setrow"><div class="tt">テーマ</div>' + seg('prefUi', p.ui || '1', [['1', 'テーマ1'], ['2', 'テーマ2'], ['3', 'テーマ3']]) + '</div>' +
+        '<div class="setrow"><div class="tt">テーマ</div>' + seg('prefUi', p.ui === '3' ? '3' : '1', [['1', 'テーマ1'], ['3', 'テーマ3']]) + '</div>' +
         '<div class="setrow"><div class="tt">入力スタイル</div>' + seg('prefInput', inputTheme(), [['3', 'ボタン一覧'], ['2', 'ボタン'], ['1', 'プルダウン']]) + '</div>' +
         '<div class="setrow"><div class="tt">一軒家の入力スタイル</div>' + seg('prefHouse', hm, [['direct', 'タップで記録'], ['sheet', 'ウィンドウで選ぶ']]) + '</div>' +
         '<div class="setrow"><div class="tt">地図に表示する区域</div>' + seg('prefMine', p.onlyMine === '1' ? '1' : '0', [['0', 'すべての区域'], ['1', '担当の区域だけ']]) + '</div>' +
@@ -1569,7 +1569,7 @@
   // ---------- 地図タイルの事前保存(地理院タイルのみ) ----------
   function lonToX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
   function latToY(lat, z) { var r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z)); }
-  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v123: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
+  try { if (localStorage.getItem('sado-tiles-ver') !== '2') { localStorage.removeItem('sado-tiles-done'); localStorage.setItem('sado-tiles-ver', '2'); } } catch (e) {} // v124: 地図の保存方法を変えたので、以前の「保存済み」の印を消す(保存し直してもらう)
   function tileDone() { try { return JSON.parse(localStorage.getItem('sado-tiles-done') || '{}'); } catch (e) { return {}; } }
   function tileMark(key) { var d = tileDone(); d[key] = Date.now(); try { localStorage.setItem('sado-tiles-done', JSON.stringify(d)); } catch (e) {} }
   var tileRT = null; function tileRender() { if (tileRT) return; tileRT = setTimeout(function () { tileRT = null; if ($('#home').classList.contains('hidden')) return;

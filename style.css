@@ -407,20 +407,6 @@ input[type="text"],input[type="password"],input[type="number"],input[type="date"
 .menu-tile.tile-admin .menu-tile-icon{background:#fdecea;color:#d93025}.menu-tile.tile-help .menu-tile-icon{background:#fff3e0;color:#ef6c00}
 html[data-theme="dark"] .menu-tile-icon{background:#1d2f4a;color:#8ab4f8}
 /* テーマ2: 上のバーなし。ボタンは右下(下から ◎・編集・🔍)。ズームは横向きで、その上にピンの色の説明 */
-html[data-ui="2"] #hdr,html[data-ui="2"] #areaClearBtn{display:none}
-html[data-ui="2"] body.area-chosen #hdr,html[data-ui="2"] body.area-chosen #areaClearBtn:not(.hidden),html[data-ui="2"] body.search-open #hdr{display:-webkit-flex;display:flex}
-html[data-ui="2"] body.area-chosen #areaClearBtn:not(.hidden){display:-webkit-flex}
-html[data-ui="2"] #hdr{right:10px;z-index:1260}
-html[data-ui="2"] #searchFab{display:block;position:absolute;right:10px;bottom:calc(var(--nav) + var(--safe-b) + 68px);top:auto;z-index:900}
-html[data-ui="2"] body.area-chosen #searchFab,html[data-ui="2"] body.detail-open #searchFab{display:none}
-html[data-ui="2"] #locBtn{top:auto!important;bottom:calc(var(--nav) + var(--safe-b) + 12px)}
-html[data-ui="2"] body.detail-open #locBtn{display:none}
-html[data-ui="2"] .leaflet-control-zoom{display:-webkit-flex!important;display:flex!important;-webkit-flex-direction:row;flex-direction:row}
-html[data-ui="2"] .leaflet-control-zoom a{border-bottom:0!important}
-html[data-ui="2"] .leaflet-control-zoom a+a{border-left:1px solid var(--border)!important}
-html[data-ui="2"] #legend{left:10px;right:auto;bottom:calc(var(--nav) + var(--safe-b) + 78px)}
-html[data-ui="2"] #layerBtn{left:10px;bottom:calc(var(--nav) + var(--safe-b) + 66px + 0px);display:none}
-html[data-ui="2"] #hdrRes{right:10px}
 /* テーマ3: 上に幅いっぱいのバー。メニューは左から出るタイル型。下のバーなし */
 html[data-ui="3"]{--nav:0px}
 html[data-ui="3"] #nav{display:none!important}
@@ -682,7 +668,6 @@ html[data-theme="dark"] #loading .spin{border-color:rgba(255,255,255,.18)!import
 .area-label.parent-label.lb-gray{background:#5f6368}
 
 /* v100: 編集ボタン撤去に伴う余白と重なりの整理 */
-html[data-ui="2"] #frameSw{bottom:calc(var(--nav) + var(--safe-b) + 124px)}
 html[data-ui="3"] #home .mhead,html[data-ui="3"] #admin .mhead{padding-top:calc(10px + var(--safe-t))}
 html[data-ui="3"] #home .mhead .t,html[data-ui="3"] #admin .mhead .t{-webkit-flex:1;flex:1;white-space:nowrap}
 
@@ -692,9 +677,6 @@ html[data-ui="3"] #home .mhead .t,html[data-ui="3"] #admin .mhead .t{-webkit-fle
 .leaflet-container.boxing{cursor:crosshair}
 #edMultiRow{-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center}
 #edMultiRow #edMultiInfo{-webkit-flex:1 1 100%;flex:1 1 100%;font-weight:700}
-html[data-ui="2"] #locBtn{bottom:calc(var(--nav) + var(--safe-b) + 30px)}
-html[data-ui="2"] #searchFab{bottom:calc(var(--nav) + var(--safe-b) + 86px)}
-html[data-ui="2"] #frameSw{bottom:calc(var(--nav) + var(--safe-b) + 142px)}
 
 /* v103: 画面レイアウト3 */
 html[data-ui="3"] #locBtn,html[data-ui="3"] #areaClearBtn{z-index:1002}
@@ -702,8 +684,6 @@ html[data-ui="3"] #sheet{left:0!important;right:auto!important;margin:0!importan
 html[data-ui="3"] #sheet .grip{display:none}
 @-webkit-keyframes sheetLeft{from{opacity:.4;-webkit-transform:translateX(-28px)}to{opacity:1;-webkit-transform:none}}@keyframes sheetLeft{from{opacity:.4;transform:translateX(-28px)}to{opacity:1;transform:none}}
 /* 画面レイアウト2: 地図の種類ボタンを出す */
-html[data-ui="2"] #layerBtn{display:-webkit-flex!important;display:flex!important;left:10px;bottom:calc(var(--nav) + var(--safe-b) + 78px)!important}
-html[data-ui="2"] #legend{bottom:calc(var(--nav) + var(--safe-b) + 130px)}
 html[data-ui="3"] #home:not(.hidden),html[data-ui="3"] #menu:not(.hidden),html[data-ui="3"] #admin:not(.hidden){-webkit-animation:sheetLeft .2s ease-out;animation:sheetLeft .2s ease-out}
 /* v105: 区域の分類の編集 */
 .ctrow{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;border:1px solid var(--border);border-radius:12px;padding:8px;margin-bottom:8px;background:var(--surface-2)}
@@ -715,9 +695,6 @@ html[data-ui="3"] #home:not(.hidden),html[data-ui="3"] #menu:not(.hidden),html[d
 .ctrow .ctcol{display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;gap:6px;white-space:nowrap}
 .ctgap{margin:18px 0 8px;padding-top:12px;border-top:1px dashed var(--border)}
 /* v108: 画面レイアウト2 は、右下のスイッチをいちばん下に、その上に現在地・検索ボタン */
-html[data-ui="2"] #frameSw{bottom:calc(var(--nav) + var(--safe-b) + 30px)}
-html[data-ui="2"] #locBtn{bottom:calc(var(--nav) + var(--safe-b) + 30px + var(--fsw, 0px))}
-html[data-ui="2"] #searchFab{bottom:calc(var(--nav) + var(--safe-b) + 86px + var(--fsw, 0px))}
 /* v111: 分析 */
 .an-filter{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px}
 .an-filter .seg button{border:0;background:transparent;color:var(--text-2);padding:6px 12px;border-radius:99px;font-weight:700;font-size:.9em}
@@ -795,7 +772,6 @@ html[data-sat="1"] #sadoHatch .hl{stroke:#ffffff;stroke-opacity:.45}
 /* v121: 手書きメモ(ペンのボタン・書く道具・書いている途中の線) */
 #penBtn{left:10px;right:auto;top:auto;width:44px;height:44px;border-radius:var(--radius-s);bottom:calc(var(--nav) + var(--safe-b) + 160px);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:0;z-index:950}
 #penBtn.hidden{display:none!important}
-html[data-ui="2"] #penBtn{bottom:calc(var(--nav) + var(--safe-b) + 130px)}
 @media (min-width:900px){#penBtn{bottom:calc(var(--nav) + 180px)}}
 body.detail-open #penBtn{display:none}
 #handCanvas{position:absolute;z-index:940;pointer-events:none}
@@ -804,7 +780,6 @@ body.detail-open #penBtn{display:none}
 #handBar{position:absolute;left:10px;bottom:calc(var(--nav) + var(--safe-b) + 160px);z-index:1200;width:46px;max-height:46px;overflow:hidden;display:-webkit-flex;display:flex;-webkit-flex-direction:column-reverse;flex-direction:column-reverse;background:var(--surface);color:var(--text);border-radius:23px;box-shadow:0 2px 12px rgba(0,0,0,.28);transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
 #handBar.open{max-height:320px}
 #handBar.hidden{display:none}
-html[data-ui="2"] #handBar{bottom:calc(var(--nav) + var(--safe-b) + 130px)}
 @media (min-width:900px){#handBar{bottom:calc(var(--nav) + 180px)}}
 #handBar .hi{-webkit-flex:0 0 auto;flex:0 0 auto;width:46px;height:50px;border:0;background:transparent;color:var(--text);display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;gap:2px;padding:0;cursor:pointer;font-size:10px;line-height:1}
 #handBar .hi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
@@ -822,3 +797,43 @@ html[data-ui="2"] #handBar{bottom:calc(var(--nav) + var(--safe-b) + 130px)}
 #handPop .hwb.on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-strong);font-weight:600}
 body.hand-on #legend,body.hand-on #frameSw{display:none!important}
 body.hand-on #map{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* v124: 文字サイズ(設定)に合わせて、検索ボックス・地図のボタン・下のメニュー・メニュー内のボタンの大きさも変える(--bk: ボタンの倍率)。
+   訪問記録のボタン(会えた・留守など)は、文字サイズの影響を受けない大きさに固定する */
+html{--bk:1}
+html[data-font="1"],html[data-font="2"]{--bk:.94}html[data-font="3"]{--bk:1}html[data-font="4"]{--bk:1.1}html[data-font="5"]{--bk:1.2}html[data-font="6"]{--bk:1.3}html[data-font="7"]{--bk:1.4}
+:root{--nav:calc(64px * var(--bk))}
+html[data-ui="3"]{--nav:0px}
+#nav button span{height:calc(28px * var(--bk))}#nav button svg{width:calc(24px * var(--bk));height:calc(24px * var(--bk))}
+.btn{min-height:calc(44px * var(--bk))}.btn.small{min-height:calc(34px * var(--bk))}
+.fab{width:calc(46px * var(--bk));height:calc(46px * var(--bk))}
+.fab svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+.fab.compass-btn svg,.compass-btn svg{width:calc(28px * var(--bk));height:calc(28px * var(--bk))}
+#hdr{height:calc(46px * var(--bk));right:calc(20px + 46px * var(--bk));border-radius:calc(23px * var(--bk))}
+#areaClearBtn{width:calc(48px * var(--bk));height:calc(46px * var(--bk))}
+#areaClearBtn svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+.leaflet-control-zoom a{width:calc(44px * var(--bk))!important;height:calc(40px * var(--bk))!important;line-height:calc(40px * var(--bk))!important;font-size:calc(22px * var(--bk))!important}
+html[data-ui="3"] #hdr{height:calc(56px * var(--bk) + var(--safe-t));padding:var(--safe-t) calc(136px * var(--bk)) 0 calc(52px * var(--bk))}
+html[data-ui="3"] body.area-chosen #hdr{padding-left:calc(106px * var(--bk))}
+html[data-ui="3"] #hamBtn{top:calc(7px * var(--bk) + var(--safe-t));width:calc(42px * var(--bk));height:calc(42px * var(--bk));font-size:calc(22px * var(--bk))}
+html[data-ui="3"] #areaClearBtn{left:calc(50px * var(--bk));top:calc(7px * var(--bk) + var(--safe-t));width:calc(44px * var(--bk));height:calc(42px * var(--bk))}
+html[data-ui="3"] #locBtn{top:calc(5px * var(--bk) + var(--safe-t))!important;width:calc(44px * var(--bk));height:calc(44px * var(--bk))}
+html[data-ui="3"] #syncBadge{right:calc(60px * var(--bk))}
+html[data-ui="3"] #hdrRes{top:calc(60px * var(--bk) + var(--safe-t))}
+html[data-ui="3"] .leaflet-top{top:calc(56px * var(--bk) + var(--safe-t) + 8px)}
+html[data-ui="3"] #sheet{top:calc(56px * var(--bk) + var(--safe-t))!important}
+@media (min-width:900px){html[data-ui="3"] #sheet{top:calc(56px * var(--bk) + var(--safe-t))!important}}
+/* 訪問記録のボタンは固定の大きさ(文字サイズの設定に左右されない) */
+.sp-btn{font-size:13px}.spk.n4 .sp-btn,.spk.n5 .sp-btn{font-size:12.5px}
+#sheet select.rstatus{font-size:16px}
+/* ペンのボタンとマップの種類のボタンは、手書きメモの道具と同じ丸い形(角のアールをそろえる) */
+#layerBtn,#penBtn{width:calc(46px * var(--bk));height:calc(46px * var(--bk));border-radius:50%}
+#layerBtn svg,#penBtn svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#penBtn,#handBar{bottom:calc(var(--nav) + var(--safe-b) + 116px + 46px * var(--bk))}
+@media (min-width:900px){#penBtn,#handBar{bottom:calc(var(--nav) + 136px + 46px * var(--bk))}}
+#handBar{width:calc(46px * var(--bk));max-height:calc(46px * var(--bk));border-radius:calc(23px * var(--bk))}
+#handBar.open{max-height:calc(300px * var(--bk))}
+#handBar .hi{width:calc(46px * var(--bk));height:calc(46px * var(--bk));font-size:calc(14px * var(--bk));font-weight:700}
+#handBar .hi.hpen{height:calc(46px * var(--bk))}
+#handBar .hi svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#handBar .hcur{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#handBar .hwl{font-size:calc(15px * var(--bk));font-weight:800}
