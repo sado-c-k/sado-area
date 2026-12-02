@@ -872,3 +872,13 @@ html[data-ui="3"] .mhead .t{-webkit-flex:1 1 0;flex:1 1 0}
 /* ・区域カード: 使用期間は日付の途中で折り返さず「〜」の後で折り返す。区域名は単語(スペース)の区切りで折り返す */
 .pper .nw{display:inline-block;white-space:nowrap}
 #home .mbody .card .pname b{word-break:keep-all;overflow-wrap:anywhere}
+/* v127: 画面の低いスマホ(高さ667pxなど)で表示サイズ「最大」のとき、メモの帯の上の方(完了・元に戻す)が隠れてスクロールが必要だった。
+   帯が画面に収まるよう、ペン以外の道具の高さを少し詰める(最小36px。普段の大きさの端末では変わらない) */
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100vh - var(--nav) - var(--safe-b) - 36px - 172px * var(--bk) - 86px) / 5)))}
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100dvh - var(--nav) - var(--safe-b) - 36px - 172px * var(--bk) - 86px) / 5)))}
+#handBar.open{max-height:min(calc(300px * var(--bk)), calc(100dvh - var(--nav) - var(--safe-b) - 36px - 126px * var(--bk) - 86px))}
+@media (min-width:900px){
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100vh - var(--nav) - 56px - 172px * var(--bk) - 86px) / 5)))}
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100dvh - var(--nav) - 56px - 172px * var(--bk) - 86px) / 5)))}
+#handBar.open{max-height:min(calc(300px * var(--bk)), calc(100vh - var(--nav) - 56px - 126px * var(--bk) - 86px));max-height:min(calc(300px * var(--bk)), calc(100dvh - var(--nav) - 56px - 126px * var(--bk) - 86px))}
+}
