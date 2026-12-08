@@ -388,7 +388,7 @@
       }).join('');
     };
     modal('部屋の並び順', '<div class="note">建物の詳細に出る部屋の順番です。↑↓で、同じ階の中で入れ替えます(階の順番は変わりません)。保存すると、全員の端末で同じ順になります。</div><div id="roList" class="ro-list"></div>' +
-      (b.roomOrder === 'manual' ? '<div class="row" style="margin-top:8px"><button class="btn small" id="roReset">部屋番号の順に戻す</button></div>' : ''), '保存', function () {
+      (b.roomOrder === 'manual' ? '<div class="row" style="margin-top:8px"><button class="btn small" id="roReset">部屋名の番号順に戻す</button></div>' : ''), '保存', function () {
       var ids = [].concat.apply([], groups.map(function (g) { return g.ids; }));
       return api('setRoomOrder', { buildingId: bid, ids: ids }).then(function () { toast('部屋の並び順を保存しました。', 1500); return SADO.reloadCur(); });
     });
@@ -399,7 +399,7 @@
       var x = g.ids[i]; g.ids[i] = g.ids[j]; g.ids[j] = x; draw();
     };
     var rb = $('#roReset'); if (rb) rb.onclick = function () {
-      rb.disabled = true; api('setRoomOrder', { buildingId: bid, reset: true }).then(function () { var m = $('#modal'); if (m) m.parentNode.removeChild(m); toast('部屋番号の順に戻しました。', 1500); return SADO.reloadCur(); })['catch'](function (e) { rb.disabled = false; fail(e); });
+      rb.disabled = true; api('setRoomOrder', { buildingId: bid, reset: true }).then(function () { var m = $('#modal'); if (m) m.parentNode.removeChild(m); toast('部屋名の番号順に戻しました。', 1500); return SADO.reloadCur(); })['catch'](function (e) { rb.disabled = false; fail(e); });
     };
   }
   function addRoomsDialog(bid) {

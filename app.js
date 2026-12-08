@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v134'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v135'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -713,12 +713,12 @@
 
 
   // 建物の部屋を階ごとに分けて、表示する順に並べる: [{ floor: '1', rooms: [...] }, …]。階は数の順(数でない階・「不明」は後ろ)。
-  // 階の中は部屋番号(roomId)の順。編集モードで並べ替えた建物(roomOrder='manual')は、保存した順(sortOrder)
+  // 階の中は部屋名の番号順(101, 102, 103…。数字は数として比べる。同じ名前は部屋IDの順)。編集モードで並べ替えた建物(roomOrder='manual')は、保存した順(sortOrder)が優先
   function floorGroups(b, rs) {
     var fl = {}, keys = [], manual = !!(b && b.roomOrder === 'manual');
     rs.forEach(function (r) { var k = String(r.floor || '不明'); if (!fl[k]) { fl[k] = []; keys.push(k); } fl[k].push(r); });
     keys.sort(function (x, y) { var nx = parseInt(x, 10), ny = parseInt(y, 10), ax = !isNaN(nx), ay = !isNaN(ny); if (ax && ay) return nx - ny; if (ax) return -1; if (ay) return 1; return x.localeCompare(y, 'ja'); });
-    var byNo = function (x, y) { return String(x.roomId).localeCompare(String(y.roomId), 'ja', { numeric: true }); };
+    var byNo = function (x, y) { return String(x.roomName || '').localeCompare(String(y.roomName || ''), 'ja', { numeric: true }) || String(x.roomId).localeCompare(String(y.roomId), 'ja', { numeric: true }); };
     return keys.map(function (k) { return { floor: k, rooms: fl[k].slice().sort(manual ? function (x, y) { return ((Number(x.sortOrder) || 0) - (Number(y.sortOrder) || 0)) || byNo(x, y); } : byNo) }; });
   }
   SADO.floorGroups = floorGroups;
@@ -881,7 +881,7 @@
     if (!can) h += '<div class="locknote">' + (a.inUse ? 'この区域は担当外のため、見るだけです。' : 'この区域は使用できません') + '</div>';
     if (edm) h += '<div class="row"><input class="grow" id="bName" placeholder="建物の名前" value="' + esc(b.buildingName) + '"><input class="grow" id="bMemo" placeholder="建物のメモ" value="' + esc(b.buildingMemo) + '"></div>' + (SADO.sheetTools ? SADO.sheetTools(b) : ''); // 編集の道具(部屋追加・削除・区域変更)は、部屋の一覧の手前(上)に置く
     else if (b.buildingMemo) h += '<div class="bmemo"><span>メモ：</span>' + esc(b.buildingMemo) + '</div>';
-    // 階ごとにまとめる(旧GASの建物詳細と同じ)。階の中の並びは、部屋番号の順(編集モードで並べ替えた建物は、その順)
+    // 階ごとにまとめる(旧GASの建物詳細と同じ)。階の中の並びは、部屋名の番号順(編集モードで並べ替えた建物は、その順)
     var fg = floorGroups(b, rs), fl = {}, keys = fg.map(function (g) { fl[g.floor] = g.rooms; return g.floor; });
     if (!rs.length) h += '<div class="note" style="padding:10px 2px">部屋データがありません。</div>';
     keys.forEach(function (k) {
