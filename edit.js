@@ -372,9 +372,36 @@
     api('updateRoom', p).then(function () { toast('保存しました。', 1200); return SADO.reloadCur(); }, fail);
   };
   SADO.sheetTools = function (b) {
-    return '<div class="tools edtools"><div class="flabel">この建物を編集</div><div class="row"><button class="btn small primary" data-act="ed:addRooms" data-v="' + esc(b.buildingId) + '">＋ 部屋を追加</button><button class="btn small danger" data-act="ed:delB" data-v="' + esc(b.buildingId) + '">この建物を削除</button></div>' +
+    var nr = SADO.roomsOf ? SADO.roomsOf(b.areaId || S.cur, b.buildingId).length : 0;
+    return '<div class="tools edtools"><div class="flabel">この建物を編集</div><div class="row"><button class="btn small primary" data-act="ed:addRooms" data-v="' + esc(b.buildingId) + '">＋ 部屋を追加</button>' + (nr >= 2 ? '<button class="btn small" data-act="ed:roomOrder" data-v="' + esc(b.buildingId) + '">部屋の並び順</button>' : '') + '<button class="btn small danger" data-act="ed:delB" data-v="' + esc(b.buildingId) + '">この建物を削除</button></div>' +
       '<div class="row" style="margin-top:8px"><span class="note">別の区域へ移す</span><select id="bArea">' + areaOptions(S.cur) + '</select><button class="btn small" data-act="ed:moveB" data-v="' + esc(b.buildingId) + '">移す</button></div></div>';
   };
+  // 部屋の並び順: 階ごとに、↑↓で順番を入れ替えて保存する(建物の詳細に出る順番。全員の端末で同じ順になる)
+  function roomOrderDialog(bid) {
+    var d = S.data[S.cur], b = d && d.buildings.filter(function (x) { return x.buildingId === bid; })[0]; if (!b) return;
+    var groups = SADO.floorGroups(b, SADO.roomsOf(b.areaId || S.cur, bid)).map(function (g) { return { floor: g.floor, ids: g.rooms.map(function (r) { return r.roomId; }), name: g.rooms.reduce(function (m, r) { m[r.roomId] = r.roomName || '(部屋名なし)'; return m; }, {}) }; });
+    var draw = function () {
+      $('#roList').innerHTML = groups.map(function (g, gi) {
+        return '<div class="ro-fl">' + (g.floor === '不明' ? '階数不明' : esc(g.floor) + '階') + '</div>' + g.ids.map(function (id, i) {
+          return '<div class="ro-row"><span class="ro-n">' + (i + 1) + '</span><b class="ro-nm">' + esc(g.name[id]) + '</b><button class="btn small" data-ro="up" data-g="' + gi + '" data-i="' + i + '"' + (i ? '' : ' disabled') + ' aria-label="上へ">↑</button><button class="btn small" data-ro="down" data-g="' + gi + '" data-i="' + i + '"' + (i < g.ids.length - 1 ? '' : ' disabled') + ' aria-label="下へ">↓</button></div>';
+        }).join('');
+      }).join('');
+    };
+    modal('部屋の並び順', '<div class="note">建物の詳細に出る部屋の順番です。↑↓で、同じ階の中で入れ替えます(階の順番は変わりません)。保存すると、全員の端末で同じ順になります。</div><div id="roList" class="ro-list"></div>' +
+      (b.roomOrder === 'manual' ? '<div class="row" style="margin-top:8px"><button class="btn small" id="roReset">部屋番号の順に戻す</button></div>' : ''), '保存', function () {
+      var ids = [].concat.apply([], groups.map(function (g) { return g.ids; }));
+      return api('setRoomOrder', { buildingId: bid, ids: ids }).then(function () { toast('部屋の並び順を保存しました。', 1500); return SADO.reloadCur(); });
+    });
+    draw();
+    $('#roList').onclick = function (ev) {
+      var t = ev.target.closest && ev.target.closest('[data-ro]'); if (!t || t.disabled) return;
+      var g = groups[Number(t.getAttribute('data-g'))], i = Number(t.getAttribute('data-i')), j = t.getAttribute('data-ro') === 'up' ? i - 1 : i + 1; if (!g || j < 0 || j >= g.ids.length) return;
+      var x = g.ids[i]; g.ids[i] = g.ids[j]; g.ids[j] = x; draw();
+    };
+    var rb = $('#roReset'); if (rb) rb.onclick = function () {
+      rb.disabled = true; api('setRoomOrder', { buildingId: bid, reset: true }).then(function () { var m = $('#modal'); if (m) m.parentNode.removeChild(m); toast('部屋番号の順に戻しました。', 1500); return SADO.reloadCur(); })['catch'](function (e) { rb.disabled = false; fail(e); });
+    };
+  }
   function addRoomsDialog(bid) {
     modal('部屋を追加', '<label>部屋番号</label><input id="arN" placeholder="例：101-105, 201, 202"><label>階(空欄なら部屋番号から自動で判定)</label><input id="arF" maxlength="10" placeholder="例：1"><div class="prev" id="arPrev"></div>' +
       '<div class="note">「101-105」のように書くと、101〜105をまとめて追加できます。すでにある部屋番号は追加されません。</div>', '追加する', function () {
@@ -473,6 +500,7 @@
       case 'save': save(); break;
       case 'saveQuit': save(true); break;
       case 'addRooms': addRoomsDialog(v); break;
+      case 'roomOrder': roomOrderDialog(v); break;
       case 'delRoom':
         var r = S.data[S.cur].rooms.filter(function (x) { return x.roomId === v; })[0];
         if (r && window.confirm('部屋「' + r.roomName + '」を削除しますか？\n(入力済みの訪問状況も表示されなくなります)')) api('setActive', { kind: 'room', id: v, active: false }).then(function () { var d = S.data[S.cur]; d.rooms = d.rooms.filter(function (x) { return x.roomId !== v; }); stash(); toast('部屋を削除しました。'); redraw(); }, fail);

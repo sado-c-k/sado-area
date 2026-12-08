@@ -5,6 +5,8 @@
   var TABS = [['areas', '区域管理'], ['bulk', '一括クリア'], ['reports', '報告一覧'], ['edit', '区域編集'], ['accounts', 'アカウント'], ['settings', '動作設定'], ['logs', '履歴・ログ'], ['record', '記録'], ['analysis', '分析'], ['io', '取込・書出'], ['guide', '利用ガイド']];
   var MODE = 'admin'; // 'admin'=管理メニュー(区域編集を除く) / 'edit'=編集メニュー(区域編集だけ)
   function isMaint() { return !!(SADO.S && SADO.S.user && SADO.S.user.role === 'maintainer'); }
+  function RN(r) { return SADO.roleName ? SADO.roleName(r) : r; } // 権限の表示名(動作設定で変えられる)
+  function roleOpts(sel) { return (SADO.roleIds || ['editor', 'editorPlus', 'maintainer', 'admin']).map(function (r) { return '<option value="' + r + '"' + (sel === r ? ' selected' : '') + '>' + esc(RN(r)) + '</option>'; }).join(''); }
   function anOn() { return !(SADO.S && SADO.S.settings && SADO.S.settings.analysisEnabled === false); } // 動作設定の「分析機能」
   function tabsNow() { return MODE === 'edit' ? TABS.filter(function (t) { return t[0] === 'edit'; }) : TABS.filter(function (t) { return t[0] !== 'edit' && (t[0] !== 'analysis' || anOn()); }); }
   var tab = 'areas', C = { ad: null, editArea: '', showHidden: false, filter: '', seq: 0, cat: '', q: '', exp: {} };
@@ -254,7 +256,7 @@
       if (!C.editCat || cats.indexOf(C.editCat) < 0) C.editCat = cur ? okCat(catOf(d, cur)) : cats[0];
       var list = d.areas.filter(function (a) { return okCat(catOf(d, a)) === C.editCat; });
       if (C.editArea && !list.filter(function (x) { return x.areaId === C.editArea; })[0]) C.editArea = '';
-      if (isMaint()) { var okIds = {}; (SADO.S.areas || []).forEach(function (x) { if (x.canEdit) okIds[x.areaId] = 1; }); d = C.ad = { areas: d.areas.filter(function (x) { return okIds[x.areaId] || x.isParent; }) }; }
+      // 編集者も、区域係と同じ区域の一覧から選べる(v76〜: 親区域以外のすべての区域の建物・部屋を編集できる。担当や使用中は問わない。サーバーも同じ決まり)
       var ed = SADO.editOn && SADO.editOn(), h = '<div class="card"><h3>地図で編集する</h3><div class="note">区域の追加・枠の修正、建物の追加・移動・名前やメモの変更、部屋の追加などは、地図の編集モードで行います。編集モードにしてから、地図の区域の枠をタップして区域を選べます。</div><div class="row"><button class="btn primary" data-act="ad:editMode">' + (ed ? '編集モードを終了する' : '編集モードにする(地図へ)') + '</button></div></div><div class="card"><h3>メニュー内で編集する</h3><div class="note">区域の名前・区分の変更、非表示・削除、建物や部屋の非表示・削除、建物のまとめて移動をここで行います。区分を選び、区域を選んでください。</div>' +
         '<div class="seg" id="edCats">' + cats.map(function (c) { return '<button class="chip' + (C.editCat === c ? ' on' : '') + '" data-act="ad:edCat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div>' +
         '<div class="row"><select id="edArea" class="grow">' + areaOpts(list, C.editArea, '区域を選んでください', !isMaint()) + '</select><label><input type="checkbox" id="edHidden"' + (C.showHidden ? ' checked' : '') + '> 非表示も表示</label></div><div id="edBody"></div></div>';
@@ -385,7 +387,7 @@
       body(acTabs() + '<div class="card"><h3>グループの管理</h3><div class="note">グループの追加・名前の変更・削除ができます。「会衆」は全員が入っている特別なグループです(区域の担当を「会衆」にすると、ログインした全員が編集できます)。責任者は、そのグループに所属しているアカウントから選びます(会衆だけは全アカウントから選べます)。</div><div class="tbar" id="grBtns"></div><div id="grAdd"></div><div id="grList"></div></div>');
       drawGroups(); return;
     }
-    body(acTabs() + '<div class="card"><h3>' + (A.gt === 'all' ? '会衆のアカウント' : esc(groupName(A.gt)) + 'のアカウント') + '<span class="cnt" id="usCnt"></span></h3><div class="tbar"><input type="search" id="usQ" placeholder="ID・名前で探す" value="' + esc(A.q) + '"><select id="usFr"><option value="">すべての権限</option><option value="admin">区域係</option><option value="maintainer">編集者</option><option value="editor">奉仕者</option></select></div>' +
+    body(acTabs() + '<div class="card"><h3>' + (A.gt === 'all' ? '会衆のアカウント' : esc(groupName(A.gt)) + 'のアカウント') + '<span class="cnt" id="usCnt"></span></h3><div class="tbar"><input type="search" id="usQ" placeholder="ID・名前で探す" value="' + esc(A.q) + '"><select id="usFr"><option value="">すべての権限</option>' + ['admin', 'maintainer', 'editorPlus', 'editor'].map(function (r) { return '<option value="' + r + '">' + esc(RN(r)) + '</option>'; }).join('') + '</select></div>' +
       '<div class="tbar" id="usBtns"></div><div id="usAdd"></div><div id="usList"></div></div>');
     $('#usFr').value = A.fr; drawUsers();
   }
@@ -405,16 +407,16 @@
       var chg = !!A.ud[u.loginId], id = esc(u.loginId);
       if (A.editU) {
         h += '<div class="urow' + (chg ? ' chg' : '') + '"><div class="un"><b>' + id + '</b>' + (u.locked ? '<span class="badge rej">ロック中</span>' : '') + '<input data-ue="' + id + '" data-f="displayName" value="' + esc(uval(u, 'displayName')) + '" placeholder="表示名"></div>' +
-          '<select data-ue="' + id + '" data-f="groupId">' + opts(realGroups(), 'groupId', 'groupName', grp, 'グループなし') + '</select><select data-ue="' + id + '" data-f="role"><option value="editor"' + (uval(u, 'role') === 'editor' ? ' selected' : '') + '>奉仕者</option><option value="maintainer"' + (uval(u, 'role') === 'maintainer' ? ' selected' : '') + '>編集者</option><option value="admin"' + (uval(u, 'role') === 'admin' ? ' selected' : '') + '>区域係</option></select>' +
+          '<select data-ue="' + id + '" data-f="groupId">' + opts(realGroups(), 'groupId', 'groupName', grp, 'グループなし') + '</select><select data-ue="' + id + '" data-f="role">' + roleOpts(uval(u, 'role')) + '</select>' +
           '<label><input type="checkbox" data-ue="' + id + '" data-f="active"' + (uval(u, 'active') ? ' checked' : '') + '> 有効</label><div class="row"><button class="btn small" data-act="ad:userPw" data-v="' + id + '">パスワード再設定</button>' + (u.locked ? '<button class="btn small" data-act="ad:userUnlock" data-v="' + id + '">ロック解除</button>' : '') + '<button class="btn small danger" data-act="ad:userDel" data-v="' + id + '">削除</button></div></div>';
       } else {
-        h += '<div class="urow"><div class="un"><b>' + esc(u.displayName) + (u.active ? '' : '<span class="badge off">無効</span>') + (u.locked ? '<span class="badge rej">ロック中</span>' : '') + '</b><small>' + id + '</small></div><div class="ug">' + esc(groupName(u.groupId) || '―') + '</div><span class="badge ' + (u.role === 'admin' ? 'mine' : 'off') + '">' + (u.role === 'admin' ? '区域係' : (u.role === 'maintainer' ? '編集者' : '奉仕者')) + '</span>' +
+        h += '<div class="urow"><div class="un"><b>' + esc(u.displayName) + (u.active ? '' : '<span class="badge off">無効</span>') + (u.locked ? '<span class="badge rej">ロック中</span>' : '') + '</b><small>' + id + '</small></div><div class="ug">' + esc(groupName(u.groupId) || '―') + '</div><span class="badge ' + (u.role === 'admin' ? 'mine' : 'off') + '">' + esc(RN(u.role)) + '</span>' +
           '</div>';
       }
     });
     $('#usList').innerHTML = h || '<div class="note">該当するユーザーがいません。</div>';
     $('#usCnt').textContent = n + ' / ' + A.us.length; $('#usBtns').innerHTML = btns(A.editU, 'u');
-    $('#usAdd').innerHTML = A.editU ? '<div class="addbox"><b>ユーザーを追加</b><div class="row"><input id="nuId" placeholder="ID(半角英数字)" size="11"><input id="nuPw" placeholder="パスワード(6文字以上)" size="13"><input id="nuName" placeholder="表示名" size="10"><select id="nuGroup"' + (A.fg ? ' disabled' : '') + '>' + opts(realGroups(), 'groupId', 'groupName', A.fg, 'グループなし') + '</select><select id="nuRole"><option value="editor">奉仕者</option><option value="maintainer">編集者</option><option value="admin">区域係</option></select><button class="btn primary small" data-act="ad:userAdd">追加</button></div><div class="note">追加・削除はすぐに反映されます。書き換え中の内容はそのまま残ります。</div></div>' : '';
+    $('#usAdd').innerHTML = A.editU ? '<div class="addbox"><b>ユーザーを追加</b><div class="row"><input id="nuId" placeholder="ID(半角英数字)" size="11"><input id="nuPw" placeholder="パスワード(6文字以上)" size="13"><input id="nuName" placeholder="表示名" size="10"><select id="nuGroup"' + (A.fg ? ' disabled' : '') + '>' + opts(realGroups(), 'groupId', 'groupName', A.fg, 'グループなし') + '</select><select id="nuRole">' + roleOpts('editor') + '</select><button class="btn primary small" data-act="ad:userAdd">追加</button></div><div class="note">追加・削除はすぐに反映されます。書き換え中の内容はそのまま残ります。</div></div>' : '';
   }
   function gval(g, f) { var x = A.gd[g.groupId]; return x && x[f] !== undefined ? x[f] : g[f]; }
   function drawGroups() {
@@ -434,7 +436,7 @@
     $('#grAdd').innerHTML = A.editG ? '<div class="addbox"><b>グループを追加</b><div class="row"><input id="ngName" class="grow" placeholder="新しいグループ名"><button class="btn primary small" data-act="ad:groupAdd">追加</button></div></div>' : '';
   }
   var USER_LABEL = { displayName: '表示名', groupId: 'グループ', role: '権限', active: '有効' };
-  function showVal(f, v) { return f === 'groupId' ? (groupName(v) || 'グループなし') : (f === 'role' ? (v === 'admin' ? '区域係' : (v === 'maintainer' ? '編集者' : '奉仕者')) : (f === 'active' ? (v ? '有効' : '無効') : String(v))); }
+  function showVal(f, v) { return f === 'groupId' ? (groupName(v) || 'グループなし') : (f === 'role' ? RN(v) : (f === 'active' ? (v ? '有効' : '無効') : String(v))); }
   function userChanges() {
     var out = [];
     A.us.forEach(function (u) {
@@ -519,7 +521,7 @@
   }
   function loadSettings() {
     api('getSettings').then(function (s) {
-      var DF = { areaProgressView: 'graph', mapProgressMode: 'simple', pinDoneThreshold: '100', pinRejectCautionDone: 'true', houseTapMode: 'direct', statusSaveMode: 'inline', autoRefreshEnabled: 'true', veilOpacity: '60', showRejectMemo: 'false', showCautionMemo: 'false', analysisEnabled: 'true', frameColorK: '#1a73e8', frameFillK: '4', frameColorA: '#8e24aa', frameFillA: '6', frameColorUse: '#188038', frameFillUse: '12', autoRefreshIntervalSec: '15', mapRotationEnabled: 'true', menuTitleEnabled: 'true', pinShadowEnabled: 'true', onboardingHelpEnabled: 'false', inputTheme: '3', logoMode: 'default', logoImage: '', mapTileSource: 'gsipale', mapInitMode: 'all', mapTileUrl: '', mapTileAttribution: '' };
+      var DF = { areaProgressView: 'graph', mapProgressMode: 'simple', pinDoneThreshold: '100', pinRejectCautionDone: 'true', houseTapMode: 'direct', statusSaveMode: 'inline', autoRefreshEnabled: 'true', veilOpacity: '60', roleNameAdmin: '区域係', roleNameMaintainer: '編集者', roleNameEditorPlus: '奉仕者α', roleNameEditor: '奉仕者', showRejectMemo: 'false', showCautionMemo: 'false', analysisEnabled: 'true', frameColorK: '#1a73e8', frameFillK: '4', frameColorA: '#8e24aa', frameFillA: '6', frameColorUse: '#188038', frameFillUse: '12', autoRefreshIntervalSec: '15', mapRotationEnabled: 'true', menuTitleEnabled: 'true', pinShadowEnabled: 'true', onboardingHelpEnabled: 'false', inputTheme: '3', logoMode: 'default', logoImage: '', mapTileSource: 'gsipale', mapInitMode: 'all', mapTileUrl: '', mapTileAttribution: '' };
       for (var dk in DF) if (s[dk] === undefined || s[dk] === null || s[dk] === '' && dk !== 'logoImage' && dk !== 'mapTileUrl' && dk !== 'mapTileAttribution') s[dk] = DF[dk];
       ['pinRejectCautionDone', 'autoRefreshEnabled', 'mapRotationEnabled', 'menuTitleEnabled', 'pinShadowEnabled', 'onboardingHelpEnabled', 'showRejectMemo', 'showCautionMemo', 'analysisEnabled'].forEach(function (k) { s[k] = String(s[k]); });
       CT = JSON.parse(JSON.stringify(SADO.cats())).map(function (c) { c.old = c.name; return c; }); CT = CT.filter(function (c) { return c.kind !== 'A'; }).concat(CT.filter(function (c) { return c.kind === 'A'; })); CT0 = JSON.stringify(ctList());
@@ -544,10 +546,13 @@
         stSw('autoRefreshEnabled', '地図の自動更新', '区域を開いている間、ほかの人の入力(訪問記録・手書きメモ)を自動で地図に反映します。建物の詳細を開いていなくても動きます(メニューを開いているときと、手書きメモを書いているときは休みます)。') +
         stRow('更新の間隔', '間隔を短くするほど、アクセスが増えて重くなります。人数が多いときは15秒以上をおすすめします。', sel('autoRefreshIntervalSec', [['5', '5秒'], ['10', '10秒'], ['15', '15秒'], ['30', '30秒'], ['60', '60秒']])) +
         stSw('onboardingHelpEnabled', 'サイトを開いたときにヘルプを表示', 'はじめて開いた端末に、ヘルプ(使い方)を表示します。') +
-        stSw('showRejectMemo', '拒否のメモを全員に表示', 'オフのときは、「拒否」の部屋のメモは区域係だけが見られます。オンにすると、奉仕者・編集者にも表示します(編集は区域係だけです)。') +
-        stSw('showCautionMemo', '注意のメモを全員に表示', 'オフのときは、「注意」の部屋のメモは区域係だけが見られます。オンにすると、奉仕者・編集者にも表示します(編集は区域係だけです)。') +
+        stSw('showRejectMemo', '拒否のメモを全員に表示', 'オフのときは、「拒否」の部屋のメモは' + esc(RN('admin')) + 'だけが見られます。オンにすると、' + esc(RN('editor')) + '・' + esc(RN('maintainer')) + 'にも表示します(編集は' + esc(RN('admin')) + 'だけです)。' + esc(RN('editorPlus')) + 'は、使用中の区域ではこの設定に関係なく見られ、編集もできます。') +
+        stSw('showCautionMemo', '注意のメモを全員に表示', 'オフのときは、「注意」の部屋のメモは' + esc(RN('admin')) + 'だけが見られます。オンにすると、' + esc(RN('editor')) + '・' + esc(RN('maintainer')) + 'にも表示します(編集は' + esc(RN('admin')) + 'だけです)。' + esc(RN('editorPlus')) + 'は、使用中の区域ではこの設定に関係なく見られ、編集もできます。') +
         stRow('区域の分類と色と透過', '区域の区分の名称と、枠の色・枠の中の色の濃さ(0〜60%)の変更ができます。区分は追加・並べ替え・削除ができますが、区域が残っている分類は削除できません。', '<div id="ctBox"></div>' + [['Use', '使用中の区域']].map(function (f) { return '<div class="row" style="margin-top:6px"><span style="min-width:6.5em">' + f[1] + '</span><input type="color" id="st-frameColor' + f[0] + '" value="' + esc(s['frameColor' + f[0]]) + '"> <span class="note">濃さ</span><input type="number" min="0" max="60" style="width:64px" id="st-frameFill' + f[0] + '" value="' + esc(s['frameFill' + f[0]]) + '"><span class="note">%</span></div>'; }).join('')) +
         stRow('選んだ区域の外の覆いの濃さ', '区域を選んだとき、区域の外側を白く(ダーク・航空写真では暗く)覆う濃さです。0%にすると覆いません。ダーク・航空写真では、ここで選んだ濃さより少し薄くなります。「設定を保存」でその場で変わります。', sel('veilOpacity', [['0', '0%(覆わない)'], ['10', '10%'], ['20', '20%'], ['30', '30%'], ['40', '40%'], ['50', '50%'], ['60', '60%(標準)'], ['70', '70%'], ['80', '80%'], ['90', '90%']])) +
+        stRow('権限の表示名', 'アカウントの権限の名前です。メニュー・アカウントの一覧・履歴などに出ます(権限でできることは変わりません)。空にすると元の名前に戻ります。12文字まで。',
+          [['roleNameAdmin', '区域係', 'すべての操作'], ['roleNameMaintainer', '編集者', '奉仕者の権限+建物・部屋の編集'], ['roleNameEditorPlus', '奉仕者α', '奉仕者の権限+使用中の区域の拒否・注意のメモをいつも見られて、印とメモを編集できる'], ['roleNameEditor', '奉仕者', '担当で使用中の区域の訪問記録']].map(function (x) {
+            return '<div class="row" style="margin-top:6px"><input id="st-' + x[0] + '" maxlength="12" style="width:9em" placeholder="' + x[1] + '" value="' + esc(s[x[0]] || x[1]) + '"><span class="note" style="margin:0">' + x[2] + '</span></div>'; }).join('')) +
         stSw('menuTitleEnabled', 'メニューのタイトル', '各メニューの上に、アプリの名前(例: 佐渡区域)を表示します。オフにすると表示しません。') +
         stSw('mapRotationEnabled', 'マップの回転', '2本指で地図を回したり、現在地の向きに合わせて地図を回したりする機能です。') +
         stSw('pinShadowEnabled', 'ピンの影', '地図のピンに影をつけます。オフにすると、地図の拡大・縮小が軽くなります。') +
@@ -565,7 +570,7 @@
       var rn = cl.filter(function (c) { return c.old && c.old !== c.name; }).map(function (c) { return '「' + c.old + '」→「' + c.name + '」'; }), keptOld = cl.map(function (c) { return c.old; }), del = JSON.parse(CT0).filter(function (c) { return keptOld.indexOf(c.old) < 0; }).map(function (c) { return '「' + c.old + '」'; });
       if ((rn.length || del.length) && !window.confirm((rn.length ? '分類名を変えます: ' + rn.join('、') + '\nその分類の区域の区分も、まとめて書き換えます。\n' : '') + (del.length ? '分類を削除します: ' + del.join('、') + '\n' : '') + 'よろしいですか?')) return;
     }
-    var vals = {}, ids = ['appTitle', 'mapTileSource', 'mapTileUrl', 'mapTileAttribution', 'mapLat', 'mapLng', 'mapZoom', 'autoEndMonths', 'fiscalStartMonth', 'logDocId', 'downloadFolderId', 'pinDoneThreshold', 'autoRefreshIntervalSec', 'veilOpacity', 'frameColorUse', 'frameFillUse'];
+    var vals = {}, ids = ['appTitle', 'mapTileSource', 'mapTileUrl', 'mapTileAttribution', 'mapLat', 'mapLng', 'mapZoom', 'autoEndMonths', 'fiscalStartMonth', 'logDocId', 'downloadFolderId', 'pinDoneThreshold', 'autoRefreshIntervalSec', 'veilOpacity', 'roleNameAdmin', 'roleNameMaintainer', 'roleNameEditorPlus', 'roleNameEditor', 'frameColorUse', 'frameFillUse'];
     ids.forEach(function (k) { vals[k] = val('st-' + k); });
     vals.logoImage = ST.logoImage || '';
     ['logoMode', 'mapInitMode', 'inputTheme', 'houseTapMode', 'areaProgressView', 'mapProgressMode', 'statusSaveMode'].forEach(function (k) { vals[k] = String(ST[k]); });
@@ -573,7 +578,7 @@
     vals.visitStatusList = JSON.stringify(VS.map(function (x) { return { id: x.id, label: x.label, visited: !!x.visited, done: !!x.done, color: x.color }; }));
     toast('保存しました。');
     api('saveSettings', { values: vals }).then(function () {
-      var gs = SADO.S && SADO.S.settings; if (gs) { gs.veilOpacity = Number(vals.veilOpacity); if (SADO.applySettingsNow) SADO.applySettingsNow(); } // 区域の外の覆いの濃さは、その場で変える
+      var gs = SADO.S && SADO.S.settings; if (gs) { gs.veilOpacity = Number(vals.veilOpacity); ['roleNameAdmin', 'roleNameMaintainer', 'roleNameEditorPlus', 'roleNameEditor'].forEach(function (k) { gs[k] = String(vals[k] || '').trim(); }); if (SADO.applySettingsNow) SADO.applySettingsNow(); } // 区域の外の覆いの濃さ・権限の表示名は、その場で変える
       if (!cDirty) return;
       return api('saveCategories', { list: cl }).then(function (r) {
         toast('区域の分類を保存しました。' + (r && r.renamed ? '(区域 ' + r.renamed + '件の区分を書き換えました)' : ''), 3500);
@@ -670,7 +675,7 @@
     var h = '<div class="card"><h3>利用ガイド</h3><div class="note">このアプリの使い方、各機能のくわしい説明、困ったときの対処をまとめています。項目を押すと開きます。奉仕者向けの説明は、各自の「設定」→「使い方」にもあります。</div><input type="search" id="gdQ" placeholder="ガイドを検索(例: オフライン、パスワード)"></div>';
     h += sec('はじめに', [
       ['start', 'このアプリでできること', ul(['地図で担当の区域を開き、建物・部屋ごとに訪問状況(会えた・留守など)を記録します。', '電波がない場所でも記録でき、電波が戻ると自動で送信されます(画面上の「送信待ち n件」「同期済み」で確認できます)。', '区域係は、区域の使用開始・終了、担当の割り当て、建物・部屋の編集、分析などを行います。'])],
-      ['roles', '権限の違い(奉仕者・編集者・区域係)', ul(['<b>奉仕者</b>: 担当になっている使用中の区域で、訪問状況を記録します。気づいたことを「報告」で送れます。', '<b>編集者</b>: 奉仕者のことに加えて、親区域以外のすべての区域で、建物・部屋の追加や変更ができます(地図の編集モード・編集メニュー)。', '<b>区域係</b>: すべての操作ができます。区域の追加・境界線・使用開始と終了・担当・アカウント・動作設定・分析などは、区域係だけです。'])],
+      ['roles', '権限の違い(奉仕者・奉仕者α・編集者・区域係)', ul(['<b>' + esc(RN('editor')) + '</b>(奉仕者): 担当になっている使用中の区域で、訪問状況を記録します。気づいたことを「報告」で送れます。', '<b>' + esc(RN('editorPlus')) + '</b>(奉仕者α): 奉仕者のことに加えて、使用中の区域では「拒否」「注意」の部屋のメモをいつも見られます(動作設定の「メモを全員に表示」がオフでも)。担当になっている使用中の区域では、建物の詳細で部屋の「拒否」「注意」の印とメモを編集できます。', '<b>' + esc(RN('maintainer')) + '</b>(編集者): 奉仕者のことに加えて、親区域以外のすべての区域で、建物・部屋の追加や変更ができます(使用中や担当は問いません。地図の編集モード・編集メニュー)。編集モードの建物の詳細で、部屋の並び順も変えられます。', '<b>' + esc(RN('admin')) + '</b>(区域係): すべての操作ができます。区域の追加・境界線・使用開始と終了・担当・アカウント・動作設定・分析などは、区域係だけです。', '権限の名前は、管理メニューの動作設定「権限の表示名」で変えられます。'])],
       ['login', 'ログインと端末への追加', ol(['配られたIDとパスワードでログインします。5回続けて間違えると、15分ロックされます。', 'ホーム画面に追加すると、アプリのように使えます(iPhone: 共有ボタン →「ホーム画面に追加」/ Android: メニュー →「アプリをインストール」または「ホーム画面に追加」)。', 'ログインは30日間保たれます。共用の端末では、使い終わったら「設定」→「ログアウト」を押してください。'])]
     ]);
     h += sec('ふだんの使い方', [

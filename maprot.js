@@ -146,18 +146,34 @@
         } catch (e) {} finally { internalSet = false; }
       }
 
+      /* 車などで動いているとき(秒速2.5m=時速9km以上)は、方位センサーではなく GPS の進行方向で地図を回す。
+         車の中では、車体の金属や磁石のスマホホルダーで方位センサーが大きく狂うため。歩く速さ以下では方位センサーを使う */
+      const MOVE_SPEED = 2.5;
+      let gpsMoveAt = 0;     /* 最後に「動いているときの GPS の進行方向」を受け取った時刻 */
       function onOrientation(e) {
         let h = null;
         try { h = SADO.headingFrom(e); } catch (x) { h = null; }
         if (h == null) return;
         gotSensor = true;
         if (!following || editOn()) return;
+        if (Date.now() - gpsMoveAt < 4000) return;             /* 動いている間は GPS の進行方向を優先 */
         if (curHeading == null) curHeading = h;
         const diff = ((h - curHeading + 540) % 360) - 180;
         curHeading = norm(curHeading + diff * 0.25);          /* なめらかにする */
         const now = Date.now();
         if (now - lastApplyAt < 80 || Math.abs(diff) < 1.5) return;
         lastApplyAt = now;
+        setBearingSafe(sign * curHeading);
+      }
+      /** app.js から: GPS の進行方向(度)と速さ(m/s)。動いているときだけ使う(GPS の更新は1秒に1回くらいなので、なめらかさは控えめ) */
+      function onGpsCourse(h, speed) {
+        if (!(typeof h === 'number' && isFinite(h)) || !(speed >= MOVE_SPEED)) return;
+        gpsMoveAt = Date.now(); gotSensor = true;
+        if (!following || editOn() || !supported) return;
+        if (curHeading == null) curHeading = norm(h);
+        const diff = ((h - curHeading + 540) % 360) - 180;
+        curHeading = norm(curHeading + diff * 0.7);
+        lastApplyAt = Date.now();
         setBearingSafe(sign * curHeading);
       }
 
@@ -195,12 +211,13 @@
         }
         following = true;
         curHeading = null;
-        gotSensor = false;
+        gotSensor = Date.now() - gpsMoveAt < 4000;   /* すでに動いていれば、GPS の進行方向ですぐ回し始める */
         listen(true);
         updateUi();
+        try { const g = SADO.loc && SADO.loc.course && SADO.loc.course(); if (g && Date.now() - gpsMoveAt < 4000) onGpsCourse(g.h, g.speed); } catch (e) {}
         if (sensorTimer) clearTimeout(sensorTimer);
         sensorTimer = setTimeout(function() {   /* Androidでは、方位センサーの最初の値が届くまで数秒かかることがあるので、長めに待つ */
-          if (!gotSensor) {
+          if (!gotSensor && Date.now() - gpsMoveAt > 6000) {   /* 方位センサーが来なくても、動いていて GPS の進行方向があれば続ける */
             stopFollow();
             showHint('この端末・ブラウザでは、方位センサーを使えません。2本指で地図をひねると回転できます。', 'error', 5000);
           }
@@ -330,6 +347,6 @@
         updateUi();
       }
 
-      return { init: init, setEnabled: setEnabled, syncEditLock: syncEditLock, onGpsFollowChanged: onGpsFollowChanged, isSupported: function() { return supported; } };
+      return { init: init, setEnabled: setEnabled, syncEditLock: syncEditLock, onGpsFollowChanged: onGpsFollowChanged, onGpsCourse: onGpsCourse, isSupported: function() { return supported; }, isFollowing: function() { return following; } };
     })();
 })();

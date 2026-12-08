@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v133'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v134'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -332,7 +332,7 @@
     map.on('moveend', frameLabelsSync);
     map.on('zoomend', function () { handDraw(false); }); // 手書きメモの線の太さを、拡大率に合わせて直す
     map.on('dragstart', function () { if (loc.follow) { loc.follow = false; locUi(); } });
-    map.on('zoomstart', function () { if (loc.follow) { loc.follow = false; locUi(); } });
+    map.on('zoomstart', function () { if (loc.follow && Date.now() > (loc.progUntil || 0)) { loc.follow = false; locUi(); } }); // 指で拡大・縮小したら追従を止める(アプリが自分で拡大したときは止めない)
     try { if (SADO.MapRot) SADO.MapRot.init(); } catch (e) { console.warn('rot init', e); }
     var td = tileDef(effSrc()); markSat(td); td.opt.updateWhenZooming = false; /* 拡大・縮小の途中の段階の地図画像は読みに行かない(通信と描画を減らす) */ tileLayer = L.tileLayer(td.url, td.opt).addTo(map);
     try { if (L.control && L.control.zoom) L.control.zoom({ position: 'bottomleft', zoomInTitle: '拡大', zoomOutTitle: '縮小' }).addTo(map); } catch (e) {}
@@ -712,6 +712,16 @@
   }
 
 
+  // 建物の部屋を階ごとに分けて、表示する順に並べる: [{ floor: '1', rooms: [...] }, …]。階は数の順(数でない階・「不明」は後ろ)。
+  // 階の中は部屋番号(roomId)の順。編集モードで並べ替えた建物(roomOrder='manual')は、保存した順(sortOrder)
+  function floorGroups(b, rs) {
+    var fl = {}, keys = [], manual = !!(b && b.roomOrder === 'manual');
+    rs.forEach(function (r) { var k = String(r.floor || '不明'); if (!fl[k]) { fl[k] = []; keys.push(k); } fl[k].push(r); });
+    keys.sort(function (x, y) { var nx = parseInt(x, 10), ny = parseInt(y, 10), ax = !isNaN(nx), ay = !isNaN(ny); if (ax && ay) return nx - ny; if (ax) return -1; if (ay) return 1; return x.localeCompare(y, 'ja'); });
+    var byNo = function (x, y) { return String(x.roomId).localeCompare(String(y.roomId), 'ja', { numeric: true }); };
+    return keys.map(function (k) { return { floor: k, rooms: fl[k].slice().sort(manual ? function (x, y) { return ((Number(x.sortOrder) || 0) - (Number(y.sortOrder) || 0)) || byNo(x, y); } : byNo) }; });
+  }
+  SADO.floorGroups = floorGroups;
   function roomsOf(areaId, bid) {
     var d = (S.merged && S.cur && S.data[S.cur]) || S.data[areaId]; if (!d) return [];
     if (rIdx && rIdx.d === d) return (rIdx.m[bid] || []).slice(); // 地図を描いている間は、作っておいた「建物ごとの部屋の一覧」を使う
@@ -867,22 +877,21 @@
     var h = '<div class="grip"><i></i></div><div class="head"><div class="row"><div class="name grow">' + esc(b.buildingName || '建物名なし') + '</div><div class="ainline">' + esc(a.areaName) + '</div><button class="xbtn" data-act="closeSheet" aria-label="閉じる">×</button></div></div>';
     h += '<div class="body"><div class="tool">' + (b.lat != null && b.lng != null ? '<button class="btn small" data-act="route">経路</button>' : '') + (manual && can ? '<button class="btn small primary' + (dirty ? '' : ' dis') + '" data-act="saveDraft">保存' + (dirty ? '(' + dirty + ')' : '') + '</button>' : '') + '' + (cfg('autoRefreshEnabled', true) === false ? '<button class="btn small" data-act="sheetRefresh">更新</button>' : '') + '<button class="btn small" data-act="report">報告</button></div>';
     var ed = !!(S.edit && S.user && S.user.role === 'admin'), edm = !!(S.edit && canEditMode()); // ed: 区域係だけ(拒否・注意の印)。edm: 区域係と編集者(建物の名前・メモ、部屋や建物の追加・削除・区域の移動)
+    var alMk = isAlpha() && can && !S.edit, alSee = isAlpha() && a.inUse; // 奉仕者α: 使用中で担当の区域では印(拒否・注意)とメモを編集でき、使用中の区域では拒否・注意のメモをいつも見られる
     if (!can) h += '<div class="locknote">' + (a.inUse ? 'この区域は担当外のため、見るだけです。' : 'この区域は使用できません') + '</div>';
     if (edm) h += '<div class="row"><input class="grow" id="bName" placeholder="建物の名前" value="' + esc(b.buildingName) + '"><input class="grow" id="bMemo" placeholder="建物のメモ" value="' + esc(b.buildingMemo) + '"></div>' + (SADO.sheetTools ? SADO.sheetTools(b) : ''); // 編集の道具(部屋追加・削除・区域変更)は、部屋の一覧の手前(上)に置く
     else if (b.buildingMemo) h += '<div class="bmemo"><span>メモ：</span>' + esc(b.buildingMemo) + '</div>';
-    // 階ごとにまとめる(旧GASの建物詳細と同じ)
-    var fl = {}, keys = [];
-    rs.forEach(function (r) { var k = String(r.floor || '不明'); if (!fl[k]) { fl[k] = []; keys.push(k); } fl[k].push(r); });
-    keys.sort(function (x, y) { var nx = parseInt(x, 10), ny = parseInt(y, 10), ax = !isNaN(nx), ay = !isNaN(ny); if (ax && ay) return nx - ny; if (ax) return -1; if (ay) return 1; return x.localeCompare(y, 'ja'); });
+    // 階ごとにまとめる(旧GASの建物詳細と同じ)。階の中の並びは、部屋番号の順(編集モードで並べ替えた建物は、その順)
+    var fg = floorGroups(b, rs), fl = {}, keys = fg.map(function (g) { fl[g.floor] = g.rooms; return g.floor; });
     if (!rs.length) h += '<div class="note" style="padding:10px 2px">部屋データがありません。</div>';
     keys.forEach(function (k) {
       h += (rs.length > 1 ? '<div class="flabel">' + (k === '不明' ? '階数不明' : esc(k) + '階') + '</div>' : '') + '<div class="fgrid in' + th + '">';
-      fl[k].sort(function (x, y) { return String(x.roomId).localeCompare(String(y.roomId), 'ja', { numeric: true }); }).forEach(function (r) {
+      fl[k].forEach(function (r) {
         var cur = S.draft && S.draft[r.roomId] !== undefined ? S.draft[r.roomId] : r.status, nm = String(r.roomName || '(部屋名なし)'), long = nm.length > 5;
-        h += '<div class="room st-' + esc(cur) + (r.mark ? ' mk-' + esc(r.mark) : '') + (long ? ' long' : '') + (S.draft && S.draft[r.roomId] !== undefined ? ' picked' : '') + '" data-room="' + esc(r.roomId) + '"><div class="rhead">' + (edm ? '<div class="rn"><input class="rnm" data-room="' + esc(r.roomId) + '" placeholder="部屋名" value="' + esc(r.roomName) + '"><input class="rfl" data-room="' + esc(r.roomId) + '" placeholder="階" value="' + esc(r.floor) + '">' : '<div class="rn">' + esc(nm)) + (!ed && !edm && r.mark ? '<div class="mkb">' + (r.mark === 'reject' ? '<span class="badge rej">拒否</span>' : '<span class="badge cau">注意</span>') + '</div>' : '') + '</div>' + (ed ? '<select class="rmark" data-room="' + esc(r.roomId) + '"><option value="">区分なし</option><option value="caution"' + (r.mark === 'caution' ? ' selected' : '') + '>注意</option><option value="reject"' + (r.mark === 'reject' ? ' selected' : '') + '>拒否</option></select>' : '') + (edm ? '<button class="btn small danger" style="margin-left:auto" data-act="ed:delRoom" data-v="' + esc(r.roomId) + '">削除</button>' : '') + '</div>';
+        h += '<div class="room st-' + esc(cur) + (r.mark ? ' mk-' + esc(r.mark) : '') + (long ? ' long' : '') + (S.draft && S.draft[r.roomId] !== undefined ? ' picked' : '') + '" data-room="' + esc(r.roomId) + '"><div class="rhead">' + (edm ? '<div class="rn"><input class="rnm" data-room="' + esc(r.roomId) + '" placeholder="部屋名" value="' + esc(r.roomName) + '"><input class="rfl" data-room="' + esc(r.roomId) + '" placeholder="階" value="' + esc(r.floor) + '">' : '<div class="rn">' + esc(nm)) + (!ed && !edm && !alMk && r.mark ? '<div class="mkb">' + (r.mark === 'reject' ? '<span class="badge rej">拒否</span>' : '<span class="badge cau">注意</span>') + '</div>' : '') + '</div>' + (ed || alMk ? '<select class="rmark" data-room="' + esc(r.roomId) + '"><option value="">区分なし</option><option value="caution"' + (r.mark === 'caution' ? ' selected' : '') + '>注意</option><option value="reject"' + (r.mark === 'reject' ? ' selected' : '') + '>拒否</option></select>' : '') + (edm ? '<button class="btn small danger" style="margin-left:auto" data-act="ed:delRoom" data-v="' + esc(r.roomId) + '">削除</button>' : '') + '</div>';
         h += '<div class="rrow pick"><div class="rlabel"></div><div class="rval">' + pickerHtml(r, can, cur) + '</div></div>';
-        if (can && isAdmin()) h += '<div class="rrow"><div class="rlabel">メモ:</div><div class="rval"><input class="memo" data-room="' + esc(r.roomId) + '" placeholder="メモ" value="' + esc(r.memo) + '"></div></div>';
-        else if (r.memo && (!r.mark || (r.mark === 'reject' ? cfg('showRejectMemo', false) : r.mark === 'caution' ? cfg('showCautionMemo', false) : false))) h += '<div class="rrow"><div class="rlabel">メモ:</div><div class="rval memotxt">' + esc(r.memo) + '</div></div>';
+        if (can && (isAdmin() || isAlpha())) h += '<div class="rrow"><div class="rlabel">メモ:</div><div class="rval"><input class="memo" data-room="' + esc(r.roomId) + '" placeholder="メモ" value="' + esc(r.memo) + '"></div></div>';
+        else if (r.memo && (!r.mark || alSee || (r.mark === 'reject' ? cfg('showRejectMemo', false) : r.mark === 'caution' ? cfg('showCautionMemo', false) : false))) h += '<div class="rrow"><div class="rlabel">メモ:</div><div class="rval memotxt">' + esc(r.memo) + '</div></div>';
         if (r.tenant) h += '<div class="upd">' + esc(r.tenant) + '</div>';
         if (r.updatedAt) h += '<div class="upd">更新: ' + esc(fmtLocal(r.updatedAt)) + (r.updatedBy ? ' ' + esc(r.updatedBy) : '') + '</div>';
         h += '</div>';
@@ -1212,7 +1221,8 @@
   function locArrow() {
     try {
       var fresh = typeof loc.sensor === 'number' && Date.now() - (loc.sensorAt || 0) < 4000; // センサーの値が止まっていたら、GPS(または動いた向き)を使う
-      var h = fresh ? loc.sensor : (typeof loc.gps === 'number' ? loc.gps : loc.sensor); if (typeof h !== 'number' || !isFinite(h) || !loc.marker) return;
+      var moving = typeof loc.gps === 'number' && Date.now() - (loc.gpsMoveAt || 0) < 4000; // 車などで動いているときは、GPS の進行方向を使う(車内では方位センサーが狂いやすい)
+      var h = moving ? loc.gps : (fresh ? loc.sensor : (typeof loc.gps === 'number' ? loc.gps : loc.sensor)); if (typeof h !== 'number' || !isFinite(h) || !loc.marker) return;
       var el = loc.marker.getElement(), ar = el && el.querySelector('.current-location-arrow'); if (!ar) return;
       var b = map && map.getBearing ? Number(map.getBearing()) || 0 : 0, sg = map && typeof map.rotateSign === 'number' ? (map.rotateSign >= 0 ? 1 : -1) : 1;
       ar.style.transform = 'rotate(' + (h - sg * b).toFixed(0) + 'deg)';
@@ -1255,16 +1265,20 @@
     setInterval(function () {
       var l = locDiag.last || {}, f = function (v) { return typeof v === 'number' ? v.toFixed(0) : String(v); };
       box.textContent = 'abs:' + locDiag.abs + ' rel:' + locDiag.rel + ' 有効:' + locDiag.ok + '\n最後: ' + (l.t || '-') + ' absolute=' + l.abs + '\nα' + f(l.a) + ' β' + f(l.b) + ' γ' + f(l.g) + ' wk' + f(l.wk) +
-        '\nセンサー向き:' + f(loc.sensor) + ' GPS向き:' + f(loc.gps) + '\n画面の回転:' + (window.screen && screen.orientation ? screen.orientation.angle : '-') + ' 地図の回転:' + f(map && map.getBearing ? map.getBearing() : 0);
+        '\nセンサー向き:' + f(loc.sensor) + ' GPS向き:' + f(loc.gps) + ' 速さ:' + (typeof loc.speed === 'number' ? (loc.speed * 3.6).toFixed(0) + 'km/h' : '-') + (Date.now() - (loc.gpsMoveAt || 0) < 4000 ? '(GPSの向きを使用)' : '') + '\n画面の回転:' + (window.screen && screen.orientation ? screen.orientation.angle : '-') + ' 地図の回転:' + f(map && map.getBearing ? map.getBearing() : 0);
     }, 300);
   }
-  SADO._loc = { show: function (ll, acc, h) { locShow(ll, acc, h); }, gps: function () { return loc.gps; } }; // 動作確認用
+  SADO._loc = { show: function (ll, acc, h, sp) { locShow(ll, acc, h, sp); }, gps: function () { return loc.gps; } }; // 動作確認用
   SADO.locDiag = function () { return { abs: locDiag.abs, rel: locDiag.rel, ok: locDiag.ok, sensor: loc.sensor, gps: loc.gps }; };
   function distM(a, b) { var d = Math.PI / 180, x = (b[1] - a[1]) * d * Math.cos((a[0] + b[0]) / 2 * d), y = (b[0] - a[0]) * d; return Math.sqrt(x * x + y * y) * 6371000; }
   function bearingTo(a, b) { var d = Math.PI / 180, x = (b[1] - a[1]) * Math.cos((a[0] + b[0]) / 2 * d), y = b[0] - a[0]; return (Math.atan2(x, y) / d + 360) % 360; }
-  function locShow(ll, acc, heading) {
+  function locShow(ll, acc, heading, speed) {
     if (!map) return;
     locListen();
+    // 速さ(m/s): GPS がくれなければ、前の位置からの距離と時間で求める
+    var now = Date.now(), sp = typeof speed === 'number' && isFinite(speed) ? speed : null;
+    if (sp == null && loc.prevFix) { var dt = (now - loc.prevFix.t) / 1000; if (dt >= 0.5) sp = distM(loc.prevFix.ll, ll) / dt; }
+    loc.prevFix = { ll: ll, t: now }; if (sp != null) loc.speed = sp;
     // GPSが向きをくれない端末(Androidで立ち止まっているときなど)でも、歩いて位置が変われば、その向きを使う
     if (!(typeof heading === 'number' && isFinite(heading))) {
       if (loc.moveFrom && distM(loc.moveFrom, ll) >= Math.max(6, (acc || 0) * 0.6)) { heading = bearingTo(loc.moveFrom, ll); loc.moveFrom = ll; }
@@ -1273,7 +1287,11 @@
     if (!loc.marker) {
       loc.marker = L.marker(ll, { icon: L.divIcon({ className: 'current-location-icon', html: '<div class="current-location-arrow"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M14 2 L24 25 L14 19.5 L4 25 Z" fill="#1a73e8" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>', iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
     } else loc.marker.setLatLng(ll);
-    if (typeof heading === 'number' && isFinite(heading)) loc.gps = heading; locArrow();
+    if (typeof heading === 'number' && isFinite(heading)) {
+      loc.gps = heading; if (loc.speed >= 2.5) loc.gpsMoveAt = now;
+      try { if (SADO.MapRot && SADO.MapRot.onGpsCourse) SADO.MapRot.onGpsCourse(heading, loc.speed || 0); } catch (e) {} // 地図の回転も、動いているときは進行方向で
+    }
+    locArrow();
     if (!loc.circle) loc.circle = L.circle(ll, { radius: acc, color: '#1a73e8', fillColor: '#1a73e8', fillOpacity: 0.15, weight: 1, interactive: false }).addTo(map);
     else { loc.circle.setLatLng(ll); loc.circle.setRadius(acc); }
   }
@@ -1281,17 +1299,17 @@
     if (loc.watchId !== null) { navigator.geolocation.clearWatch(loc.watchId); loc.watchId = null; }
     if (loc.marker && map) { map.removeLayer(loc.marker); loc.marker = null; }
     if (loc.circle && map) { map.removeLayer(loc.circle); loc.circle = null; }
-    loc.on = false; loc.follow = false; loc.last = null; loc.moveFrom = null; locUi();
+    loc.on = false; loc.follow = false; loc.last = null; loc.moveFrom = null; loc.prevFix = null; loc.speed = 0; loc.gpsMoveAt = 0; locUi();
   }
   function locStart() {
     if (!navigator.geolocation) { toast('この端末では現在地を取得できません。'); return; }
     if (!map) return;
     navigator.geolocation.getCurrentPosition(function (p) {
-      var ll = [p.coords.latitude, p.coords.longitude]; loc.last = ll; locShow(ll, p.coords.accuracy || 0, p.coords.heading);
-      if (loc.follow) { if (map.getZoom() < 16) map.setView(ll, 17); else map.panTo(ll, { animate: true }); }
+      var ll = [p.coords.latitude, p.coords.longitude]; loc.last = ll; locShow(ll, p.coords.accuracy || 0, p.coords.heading, p.coords.speed);
+      if (loc.follow) { if (map.getZoom() < 16) { loc.progUntil = Date.now() + 1500; map.setView(ll, 17); } else map.panTo(ll, { animate: true }); }
       if (loc.watchId !== null) navigator.geolocation.clearWatch(loc.watchId);
       loc.watchId = navigator.geolocation.watchPosition(function (p2) {
-        var l2 = [p2.coords.latitude, p2.coords.longitude]; loc.last = l2; locShow(l2, p2.coords.accuracy || 0, p2.coords.heading);
+        var l2 = [p2.coords.latitude, p2.coords.longitude]; loc.last = l2; locShow(l2, p2.coords.accuracy || 0, p2.coords.heading, p2.coords.speed);
         if (loc.follow && map) map.panTo(l2, { animate: true });
       }, function () {}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 3000 });
       loc.on = true; locUi();
@@ -1303,17 +1321,22 @@
   function locToggle() {
     if (!map) return;
     if (!loc.on) { loc.follow = true; locListen(); locStart(); locUi(); return; }
-    loc.follow = !loc.follow; if (loc.follow && loc.last) { if (map.getZoom() < 16) map.setView(loc.last, 17); else map.panTo(loc.last, { animate: true }); } locUi();
+    loc.follow = !loc.follow; if (loc.follow && loc.last) { if (map.getZoom() < 16) { loc.progUntil = Date.now() + 1500; map.setView(loc.last, 17); } else map.panTo(loc.last, { animate: true }); } locUi();
   }
   function locate() { locToggle(); }
-  SADO.loc = { isFollow: function () { return loc.follow; }, toggle: locToggle };
+  SADO.loc = { isFollow: function () { return loc.follow; }, toggle: locToggle, course: function () { return typeof loc.gps === 'number' ? { h: loc.gps, speed: loc.speed || 0 } : null; } };
   SADO.getMap = function () { return map; };
 
   // ---------- ホーム(国仲・遠方を選び、区域の一覧から地図へ) ----------
   function isAdmin() { return !!(S.user && S.user.role === 'admin'); }
   function isMaint() { return !!(S.user && S.user.role === 'maintainer'); } // 編集者: 奉仕者の権限+建物・部屋の編集
   function canEditMode() { return isAdmin() || isMaint(); }
-  function roleLabel() { return isAdmin() ? '区域係' : (isMaint() ? '編集者' : '奉仕者'); }
+  function isAlpha() { return !!(S.user && S.user.role === 'editorPlus'); } // 奉仕者α: 奉仕者の権限+使用中の区域の拒否・注意のメモをいつも見られ、印とメモを編集できる
+  // 権限の表示名(動作設定の「権限の表示名」で変えられる)。並び順は、権限の弱い順
+  var ROLE_IDS = ['editor', 'editorPlus', 'maintainer', 'admin'], ROLE_KEY = { admin: 'roleNameAdmin', maintainer: 'roleNameMaintainer', editorPlus: 'roleNameEditorPlus', editor: 'roleNameEditor' }, ROLE_DEF = { admin: '区域係', maintainer: '編集者', editorPlus: '奉仕者α', editor: '奉仕者' };
+  function roleName(r) { var k = ROLE_KEY[r] ? r : 'editor', v = String(cfg(ROLE_KEY[k], '') || '').trim(); return v || ROLE_DEF[k]; }
+  SADO.roleName = roleName; SADO.roleIds = ROLE_IDS; SADO.isAlpha = isAlpha;
+  function roleLabel() { return roleName(S.user && S.user.role); }
   function showNav() { $('#navAdmin').classList.toggle('hidden', !isAdmin()); $('#navEdit').classList.toggle('hidden', !canEditMode()); }
   function inCat(a, cat) { return catName(a) === cat; }
   // 区域係はすべて。奉仕者は、自分か所属グループ(会衆を含む)が担当の区域
@@ -1771,7 +1794,7 @@
 
   SADO.goHome = goHome; SADO.selectArea = selectArea; SADO.openBuilding = openBuilding; SADO.refreshBootstrap = refreshBootstrap; SADO.renderMenu = renderMenu;
   SADO.toast = toast; SADO.openMenu = openMenu;
-  SADO.selectArea = selectArea; SADO.canEditMode = canEditMode; SADO.isMaint = isMaint; SADO.S = S; SADO.api = api; SADO.drawFrames = drawFrames; SADO.refreshBootstrap = refreshBootstrap; SADO.drawBuildings = drawBuildings; SADO.renderSheet = renderSheet; SADO.closeSheet = function () { closeSheet(true); }; SADO.areaById = areaById;
+  SADO.selectArea = selectArea; SADO.roomsOf = roomsOf; SADO.canEditMode = canEditMode; SADO.isMaint = isMaint; SADO.S = S; SADO.api = api; SADO.drawFrames = drawFrames; SADO.refreshBootstrap = refreshBootstrap; SADO.drawBuildings = drawBuildings; SADO.renderSheet = renderSheet; SADO.closeSheet = function () { closeSheet(true); }; SADO.areaById = areaById;
   // 一括クリアなどで、サーバーの記録がまとめて変わったとき: 端末に覚えていた区域のデータを捨て、開いている区域は読み直す(古い訪問状況を見せない)
   SADO.forgetAreas = function () {
     S.freshAfter = Date.now();
