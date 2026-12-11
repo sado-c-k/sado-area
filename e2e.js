@@ -238,7 +238,11 @@ var assert = require('assert'), start = require('./server'), pw = require('playw
     await pa.click('[data-act="ed:roomOrder"]'); await pa.waitForSelector('#roReset'); await pa.click('#roReset'); await pa.waitForFunction(function () { return !document.getElementById('modal'); });
     await pa.waitForFunction(function (b) { var bd = SADO.S.data[SADO.S.cur].buildings.filter(function (x) { return x.buildingId === b; })[0]; return bd && bd.roomOrder === ''; }, obid);
     assert.deepEqual(await pa.evaluate(function (b) { SADO.openBuilding(b); return Array.prototype.map.call(document.querySelectorAll('#sheet .rnm'), function (i) { return i.value; }); }, obid), ['101', '102', '103', '201']);
-    T('「部屋番号の順に戻す」で元の並びに戻せる');
+    T('「部屋名の番号順に戻す」で元の並びに戻せる');
+    var nbid = adm('createBuilding', { areaId: 'A-1', buildingName: 'ID順と違う', lat: 38.0906, lng: 138.4506, rooms: [{ roomName: '103', floor: '1' }, { roomName: '101', floor: '1' }, { roomName: '110', floor: '1' }, { roomName: '102', floor: '1' }] }); nbid = (nbid && nbid.buildingId) || nbid;
+    await pa.evaluate(function () { return SADO.reloadCur(); });
+    assert.deepEqual(await pa.evaluate(function (b) { SADO.openBuilding(b); return Array.prototype.map.call(document.querySelectorAll('#sheet .rnm'), function (i) { return i.value; }); }, nbid), ['101', '102', '103', '110'], '部屋IDの順(103,101,110,102)ではなく、部屋名の番号順');
+    T('最初の並びは部屋名の番号順(101, 102, 103, 110。部屋IDの順ではない)');
     // ---- 奉仕者α ----
     adm('addUser', { loginId: 'alpha1', password: 'pass1234', displayName: 'α1', groupId: 'G1', role: 'editorPlus' });
     var xctx = await browser.newContext({ viewport: { width: 390, height: 780 } }), px = await xctx.newPage(); hook(px, 'alpha');
@@ -355,6 +359,34 @@ var assert = require('assert'), start = require('./server'), pw = require('playw
     assert(gp.b1 === 270 && gp.b2 === 270, '動いているときは GPS の進行方向で地図が回り、方位センサーは使わない ' + JSON.stringify(gp));
     assert(gp.b3 !== 270, '止まると方位センサーに戻る ' + JSON.stringify(gp));
     T('車で動いているとき: GPS をオンにしてアプリが拡大しても追従は止まらず、地図は GPS の進行方向で回る(止まると方位センサー)');
+    // ---- 混雑対策(GAS の同時実行30件の上限) ----
+    await page.evaluate(function () { return SADO.selectArea('A-1'); }); await page.waitForFunction(function () { return SADO.S.cur === 'A-1' && SADO.S.data['A-1']; }); await toMap(page);
+    var bz = await page.evaluate(function () { var d = SADO.S.data['A-1'], r = d.rooms.filter(function (x) { return x.status !== 'met'; })[0]; return { bid: r.buildingId, rid: r.roomId }; });
+    var sy0 = calls('sync'); env.sim.lockBusy = true; // サーバーが混んでいて、書き込みの順番が取れない
+    await page.evaluate(function (b) { SADO.openBuilding(b); }, bz.bid);
+    await page.click('#sheet [data-act=setStatus][data-room="' + bz.rid + '"][data-v="met"]');
+    await untilCalls('sync', sy0 + 1); await page.waitForTimeout(300);
+    var mid = await page.evaluate(function () { return { online: SADO.S.online, pending: SADO.S.pending }; });
+    env.sim.lockBusy = false;
+    await page.waitForFunction(function (rid) { return SADO.S.pending === 0; }, bz.rid, { timeout: 15000 });
+    var stored = adm('getAreaData', { areaId: 'A-1' }).rooms.filter(function (x) { return x.roomId === bz.rid; })[0].status;
+    assert(mid.online && mid.pending >= 1 && stored === 'met' && calls('sync') >= sy0 + 2, '混雑(BUSY)のときは送信待ちに残したまま、少し待って自動で送り直す。オフライン扱いにしない ' + JSON.stringify({ mid: mid, stored: stored, n: calls('sync') - sy0 }));
+    T('混雑で書き込みの順番が取れないとき(BUSY)は、少し待って自動で送り直す(オフライン扱いにしない)');
+    var cut = 0; await page.route('**/exec', function (route) { var b = route.request().postData() || ''; if (cut < 1 && /getAreaData/.test(b)) { cut++; return route.abort('failed'); } return route.continue(); });
+    var ga0 = calls('getAreaData') + calls('getAreaDataMany');
+    var rr = await page.evaluate(function () { return SADO.reloadCur().then(function () { return { ok: true, online: SADO.S.online }; }, function (e) { return { ok: false, msg: e.message, online: SADO.S.online }; }); });
+    await page.unroute('**/exec');
+    assert(cut === 1 && rr.ok && rr.online && calls('getAreaData') + calls('getAreaDataMany') > ga0, '通信が1回失敗しても、自動でやり直して読める ' + JSON.stringify(rr));
+    T('読み込みの通信が失敗しても(電波はある)、少し待って自動でやり直す');
+    await page.evaluate(function () { SADO.closeSheet(); });
+    var bctx = await browser.newContext({ viewport: { width: 390, height: 780 } }), pb = await bctx.newPage(); hook(pb, 'boot');
+    var acts = []; pb.on('request', function (rq) { if (/\/exec$/.test(rq.url())) { try { acts.push(JSON.parse(rq.postData() || '{}').action); } catch (e) {} } }); // このページの通信だけ数える
+    await login(pb, 'worker1', 'pass1234'); await pb.waitForTimeout(4500);
+    var dG = acts.filter(function (a) { return a === 'getAreaData'; }).length, dM = acts.filter(function (a) { return a === 'getAreaDataMany'; }).length;
+    var pre = await pb.evaluate(function () { return Object.keys(SADO.S.data).length; });
+    await bctx.close();
+    assert(dM >= 1 && dG === 0 && pre >= 1, 'アプリを開いたときの先読みは、区域ごとではなく、まとめて1回ずつ読む ' + JSON.stringify({ getAreaData: dG, getAreaDataMany: dM, areas: pre, seq: acts }));
+    T('アプリを開いたときの区域の先読みは、8区域ずつまとめて1回ずつ読む(区域ごとに同時に読まない)');
     var th = await page.evaluate(function () { localStorage.setItem('sado-prefs', JSON.stringify({ ui: '2' })); SADO.openMenu && SADO.openMenu('prefs'); return { ui: (function () { var p = JSON.parse(localStorage.getItem('sado-prefs')); document.documentElement.removeAttribute('data-ui'); return p.ui; })() }; });
     await page.reload(); await page.waitForFunction(function () { return window.SADO && SADO.S && SADO.S.user; });
     assert.equal(await page.evaluate(function () { return document.documentElement.getAttribute('data-ui'); }), '1', '以前テーマ2だった人はテーマ1になる');

@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v135'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v136'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -59,9 +59,25 @@
     if (!m) { try { var L = JSON.parse(localStorage.getItem('sado-logo') || '{}'); m = L.m; im = L.i; } catch (e) {} }
     if (m === 'custom' && im) { el.className = 'bootimg'; el.style.backgroundImage = 'url(' + im + ')'; } else { el.className = 'spin'; el.style.backgroundImage = ''; }
   }
+  // 混雑(GAS の「同時に動ける処理は30件まで」の上限など)で失敗したら、少しランダムに待って自動でやり直す。
+  // サーバーが BUSY と答えたとき(何もしていない)は、どの操作もやり直す。通信そのものが失敗したとき(端末は電波につながっている)は、
+  // 同じ内容を2回送っても困らない操作(読み込み・訪問記録の送信・ログインなど)だけやり直す。やり直しても失敗したら、今までどおり(オフライン扱いなど)
+  var RETRY_NET = /^(get|sync$|login$|logout$|saveMyPrefs$)/, busyT = 0;
+  function delay(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   function api(action, params, quiet) {
-    var q = quiet || QUIET[action]; if (!q) loadingOn();
-    return api0(action, params).then(function (r) { if (!q) loadingOff(); return r; }, function (e) { if (!q) loadingOff(); throw e; });
+    var q = quiet || QUIET[action], n = 0, max = q ? 2 : 3; if (!q) loadingOn();
+    var go = function () {
+      return api0(action, params).then(null, function (e) {
+        var busy = e && (e.busy || (e.net && navigator.onLine !== false && RETRY_NET.test(action)));
+        if (busy && n < max) {
+          n++; if (!q && Date.now() - busyT > 4000) { busyT = Date.now(); toast('混み合っています。自動でやり直しています…', 3000); }
+          return delay(n === 1 ? 600 + Math.random() * 1800 : n === 2 ? 2500 + Math.random() * 3500 : 6000 + Math.random() * 6000).then(go);
+        }
+        if (e && e.net) setOnline(false);
+        throw e;
+      });
+    };
+    return go().then(function (r) { if (!q) loadingOff(); return r; }, function (e) { if (!q) loadingOff(); throw e; });
   }
   function api0(action, params) {
     if (!CFG.apiUrl) return Promise.reject(Object.assign(new Error('config.js に GAS のURL(apiUrl)が設定されていません。'), { server: true }));
@@ -70,14 +86,14 @@
     return fetch(CFG.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (!j.ok) { var e = new Error(j.error); e.server = true; if (j.error === 'SESSION_EXPIRED') { e.expired = true; } throw e; }
+        if (!j.ok) { var e = new Error(j.error === 'BUSY' ? '混み合っています。少し待ってから、もう一度お試しください。' : j.error); e.server = true; if (j.error === 'BUSY') e.busy = true; if (j.error === 'SESSION_EXPIRED') { e.expired = true; } throw e; }
         setOnline(true); if (!/^get/.test(action) && !QUIET[action] && SADO.adminInvalidate) SADO.adminInvalidate(); return j.data; // 書き込みのあとは、管理画面が覚えていた古いデータを捨てる
-      }, function (err) { setOnline(false); throw err; });
+      }, function (err) { var e = err instanceof Error ? err : new Error(String(err)); e.net = true; throw e; }); // 通信の失敗(電波がない・サーバーが混雑して答えを返せない など)。オフラインにするかは api() が決める
   }
   SADO.api = api;
   function setOnline(v) {
     if (S.online !== v) {
-      S.online = v; updateBadge(); if (v) flush();
+      S.online = v; updateBadge(); if (v) setTimeout(flush, 300 + Math.random() * 2700); // 電波が戻ったとき、全員が同じ瞬間に送らないよう、0.3〜3秒ずらす
       // 圏外のときは、端末に保存できる地図(地理院タイル)に自動で切り替える。電波が戻ったら元の地図へ
       try { if (typeof tileLayer !== 'undefined' && tileLayer && tileLayer.setUrl && S.settings) setTile(tileDef(v ? effSrc() : 'gsipale')); } catch (e) {}
     }
@@ -156,10 +172,10 @@
       fetch(CFG.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'getPublicInfo' }) })
         .then(function (r) { return r.json(); }).then(function () { probing = false; setOnline(true); }, function () { probing = false; });
     }
-    setInterval(probe, 5000);
+    (function probeLoop() { probe(); setTimeout(probeLoop, 4000 + Math.random() * 3000); })(); // 4〜7秒おき(端末ごとにずらす)
     window.addEventListener('offline', function () { setOnline(false); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { probe(); flush(); } });
-    setInterval(function () { if (S.token) flush(); }, 30000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { probe(); setTimeout(flush, 300 + Math.random() * 2200); } }); // アプリを画面に戻したときも、少しずらして送る
+    setTimeout(function () { setInterval(function () { if (S.token) flush(); }, 30000); }, Math.random() * 30000); // 30秒ごとの送り直しも、端末ごとに時刻をずらす
     document.addEventListener('click', onClick);
     idb.open().then(function () { return Promise.all([idb.get('kv', 'session'), idb.get('kv', 'bootstrap'), idb.get('kv', 'pub'), idb.get('kv', 'frames')]); }).then(function (r) {
       S.pub = r[2] || null; S.frames = r[3] || null;
@@ -228,15 +244,32 @@
   }
   // 使う区域のデータを、先に端末へ取っておく(奉仕者は自分に許された区域、管理者は使用中の区域と管理画面のデータも)。電波が弱くても、すぐ開ける
   var pfT = null;
-  function schedulePrefetch() { clearTimeout(pfT); pfT = setTimeout(prefetchAreas, 1200); }
+  function schedulePrefetch() { clearTimeout(pfT); pfT = setTimeout(prefetchAreas, 800 + Math.random() * 2200); } // 起動の直後に全員が同時に読まないよう、0.8〜3秒ずらす
   function prefetchAreas() {
     if (!S.token || !S.online || S.pf) return;
     var todo = visibleAreas().filter(function (a) { return !a.isParent && a.inUse && !S.data[a.areaId]; }).map(function (a) { return a.areaId; });
     if (isAdmin() && SADO.prefetchAdmin) SADO.prefetchAdmin();
     if (!todo.length) return;
-    S.pf = true; var i = 0; loadProg();
-    function next() { if (i >= todo.length || !S.online || !S.token) return Promise.resolve(); var id = todo[i++]; return loadAreaData(id, true).then(null, function () {}).then(next); }
-    Promise.all([next(), next(), next()]).then(function () { S.pf = false; });
+    S.pf = true; loadProg();
+    // 端末に保存してある区域のデータ(と版)を先に読み、サーバーには「この版から変わった?」を8区域ずつまとめて、1回ずつ順番に聞く
+    // (以前は区域ごとに1回、3つ同時に読んでいた。全員が同時に開くと GAS の同時実行の上限に当たりやすかった)。変わっていない区域は、サーバーもシートを読まずに答える
+    Promise.all(todo.map(function (id) { return idb.get('area', id).then(function (d) { if (d && !S.data[id]) S.data[id] = d; }, function () {}); })).then(function () {
+      var i = 0;
+      function next() {
+        if (i >= todo.length || !S.online || !S.token) return Promise.resolve();
+        var ids = todo.slice(i, i + 8); i += 8;
+        return api('getAreaDataMany', { items: ids.map(function (id) { var c = S.data[id]; return { areaId: id, ifVer: c && c.ver && !c.merged ? c.ver : '' }; }) }, true).then(function (r) {
+          var res = (r && r.results) || {};
+          return Promise.all(ids.map(function (id) {
+            var d = res[id]; if (!d || d.error) return null;
+            if (d.same) { if (S.data[id]) S.data[id]._loaded = Date.now(); return null; }
+            if ((S.merged && S.kids && S.kids.indexOf(id) >= 0) || (S.sheetBid && draftCount() && id === S.cur)) return null; // 開いて入力中の区域は上書きしない(自動更新に任せる)
+            d._loaded = Date.now(); S.data[id] = d; dataRev++; return idb.set('area', id, d).then(function () { return applyQueue(id); });
+          }));
+        }, function () {}).then(next);
+      }
+      return next();
+    }).then(function () { S.pf = false; }, function () { S.pf = false; });
   }
   function sessionExpired() { toast('ログインの有効期限が切れました。未送信の記録は端末に残っています。'); S.token = null; idb.del('kv', 'session').then(function () { showLogin(); }); }
   // 区域をIDで探す。毎回すべての区域を順に見ると遅いので、IDと位置の対応表を作っておき、表が古くなっていたら作り直す
@@ -923,7 +956,7 @@
     var d = S.data[S.cur], b = d && d.buildings.filter(function (x) { return x.buildingId === S.sheetBid; })[0]; if (!b || b.lat == null) return;
     window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(b.lat + ',' + b.lng) + '&travelmode=driving', '_blank');
   }
-  var lastAuto = 0;
+  var lastAuto = 0, autoGapAt = -1, autoGap = 15000;
   function sheetRefresh(quiet) {
     if (!S.cur || !S.online) { if (!quiet) toast('電波がないため、更新できません。'); return; }
     if (draftCount() && !quiet) { toast('保存していない変更があります。先に保存してください。'); return; }
@@ -936,7 +969,8 @@
   function autoTick(force) {
     if (!S.cur || S.edit || document.hidden || !S.online || S.pending > 0 || draftCount() || H.on || !mapVisible()) return false;
     if (cfg('autoRefreshEnabled', true) === false) return false;
-    if (!force && Date.now() - lastAuto < Math.max(5, Number(cfg('autoRefreshIntervalSec', 15))) * 1000) return false;
+    if (autoGapAt !== lastAuto) { autoGapAt = lastAuto; autoGap = Math.max(5, Number(cfg('autoRefreshIntervalSec', 15))) * 1000 * (0.85 + Math.random() * 0.4); } // 間隔を端末ごと・回ごとに0.85〜1.25倍にずらす(全員が同じ瞬間に問い合わせない)
+    if (!force && Date.now() - lastAuto < autoGap) return false;
     var ae = document.activeElement; if (ae && ae.closest && ae.closest('#sheet') && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return false;
     sheetRefresh(true); return true;
   }

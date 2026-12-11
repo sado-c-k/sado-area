@@ -143,6 +143,44 @@ T('設定: 権限の表示名を変えられる(空なら元の名前。12文字
   assert.equal(call({ action: 'saveSettings', token: AT, values: { roleNameAdmin: 'あいうえおかきくけこさしす' } }).ok, false, '13文字は断る');
   A('saveSettings', { values: { roleNameEditorPlus: '奉仕者α' } });
 });
+T('混雑対策: 変わっていない区域の確認は、シートを読まずに「同じ」と返す。書き込み・管理の操作・キャッシュ切れでは読み直す', function () {
+  var w = env1.w1, d0 = must({ action: 'getAreaData', token: w, areaId: 'A-1' }), v0 = d0.ver;
+  var st = env.sheets['入力'] || env.sheets[Object.keys(env.sheets).filter(function (k) { return /入力/.test(k); })[0]];
+  var r0 = d0.rooms[0], ir = st.rows.filter(function (row) { return row[0] === r0.roomId; })[0];
+  // シートを直接書き換える(APIを通さないので「変わった」印は付かない) → キャッシュの確認だけで「同じ」が返る = シートを読んでいない
+  assert.ok(st && ir, '入力データの行がある');
+  var memoCol = st.rows[0].indexOf('memo'), keep = ir[memoCol]; assert.ok(memoCol >= 0); ir[memoCol] = '直接書き換え';
+  assert.equal(must({ action: 'getAreaData', token: w, areaId: 'A-1', ifVer: v0 }).same, true, 'キャッシュで「同じ」');
+  assert.equal(must({ action: 'getAreaDataMany', token: w, items: [{ areaId: 'A-1', ifVer: v0 }] }).results['A-1'].same, true, 'まとめて読むときも同じ');
+  ir[memoCol] = keep;
+  // 訪問記録を送ると、その区域は読み直し
+  must({ action: 'sync', token: w, ops: [{ type: 'status', areaId: 'A-1', roomId: r0.roomId, status: 'absent1', t: new Date(Date.now() + 5000).toISOString() }] });
+  var d1 = must({ action: 'getAreaData', token: w, areaId: 'A-1', ifVer: v0 }); assert.ok(!d1.same && d1.rooms, '書き込みのあとは読み直す');
+  assert.equal(must({ action: 'getAreaData', token: w, areaId: 'A-1', ifVer: d1.ver }).same, true);
+  // 管理の操作(どの区域でも)のあとは、全区域を読み直す
+  A('saveSettings', { values: { veilOpacity: '60' } }); assert.ok(!must({ action: 'getAreaData', token: w, areaId: 'A-1', ifVer: d1.ver + 'x' }).same);
+  var d2 = must({ action: 'getAreaData', token: w, areaId: 'A-1' }); A('saveSettings', { values: { veilOpacity: '60' } });
+  var d3 = must({ action: 'getAreaData', token: w, areaId: 'A-1', ifVer: d2.ver }); assert.equal(d3.same, true, '中身が同じなら、読み直しても「同じ」');
+  // キャッシュが消えても、ふつうに読む
+  Object.keys(env.cache).forEach(function (k) { if (/^(av:|uv:|aep)/.test(k)) delete env.cache[k]; });
+  assert.equal(must({ action: 'getAreaData', token: w, areaId: 'A-1', ifVer: d2.ver }).same, true, 'キャッシュ切れでもシートを読んで正しく答える');
+  must({ action: 'sync', token: w, ops: [{ type: 'status', areaId: 'A-1', roomId: r0.roomId, status: 'unvisited', t: new Date(Date.now() + 6000).toISOString() }] });
+});
+T('混雑対策: ロックが取れないときは、すぐ BUSY を返して何も書かない(画面が送り直す)', function () {
+  var w = env1.w1, d = must({ action: 'getAreaData', token: w, areaId: 'A-1' }), r = d.rooms[0];
+  env.sim.lockBusy = true;
+  var res = call({ action: 'sync', token: w, ops: [{ type: 'status', areaId: 'A-1', roomId: r.roomId, status: 'met', t: new Date(Date.now() + 7000).toISOString() }] });
+  env.sim.lockBusy = false;
+  assert.equal(res.ok, false); assert.equal(res.error, 'BUSY');
+  assert.equal(must({ action: 'getAreaData', token: w, areaId: 'A-1' }).rooms.filter(function (x) { return x.roomId === r.roomId; })[0].status, r.status, '何も書いていない');
+});
+T('混雑対策: ユーザーの確認はキャッシュするが、アカウントを無効にすると次の通信からすぐ使えない', function () {
+  A('addUser', { loginId: 'tmpu1', password: 'pass1234', displayName: '一時', groupId: 'G1', role: 'editor' });
+  var tk = must({ action: 'login', loginId: 'tmpu1', password: 'pass1234' }).token;
+  must({ action: 'getBootstrap', token: tk }); must({ action: 'getBootstrap', token: tk });
+  A('updateUser', { loginId: 'tmpu1', active: false });
+  var r = call({ action: 'getBootstrap', token: tk }); assert.equal(r.ok, false); assert.equal(r.error, 'SESSION_EXPIRED');
+});
 T('設定: 選んだ区域の外の覆いの濃さ(0〜90%)を保存でき、おかしな値は断る', function () {
   var at = env1.admin || must({ action: 'login', loginId: 'admin', password: 'secret1' }).token;
   assert.equal(must({ action: 'getBootstrap', token: at }).settings.veilOpacity, 60, '最初は60%');
