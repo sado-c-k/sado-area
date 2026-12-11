@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v141'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v144'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -1672,29 +1672,28 @@
         '<div class="setrow"><div class="tt">一軒家の入力スタイル</div>' + seg('prefHouse', hm, [['direct', 'タップで記録'], ['sheet', 'ウィンドウで選ぶ']]) + '</div>' +
         '<div class="setrow"><div class="tt">地図に表示する区域</div>' + seg('prefMine', p.onlyMine === '1' ? '1' : '0', [['0', 'すべての区域'], ['1', '担当の区域だけ']]) + '</div>' +
         '<div class="note" style="margin-top:6px">この設定は、アカウントごとに保存されます。最初は区域係が決めた設定になっています。</div></div>' +
-        '<div class="card"><h3>ヘルプ</h3><div class="note">使い方の説明を、別のウィンドウで開きます。</div><div class="row" style="margin-top:8px"><button class="btn primary" data-act="helpOpen">ヘルプを表示</button></div></div>' +
+        '<div class="card"><h3>利用ガイド</h3><div class="note">使い方と、困ったときの対処をまとめています。' + esc(roleName(S.user && S.user.role)) + 'に関係する項目だけが出ます。</div><div class="row" style="margin-top:8px"><button class="btn primary" data-act="helpOpen">利用ガイドを開く</button></div></div>' +
         '<div class="card"><h3>このアプリを共有</h3><div class="note">ほかの人のスマホのカメラでQRコードを読み取ると、このアプリが開きます。</div><div class="qrbox" id="qrBox"><span class="note">QRコードを準備中…</span></div><input id="shareUrl" readonly style="width:100%" value="' + esc(shareUrl()) + '"><div class="row" style="margin-top:8px"><button class="btn small" data-act="copyUrl">URLをコピー</button>' + (navigator.share ? '<button class="btn small" data-act="shareUrl">共有</button>' : '') + '</div></div>' +
         '<div class="card"><h3>パスワードの変更</h3><div class="row"><input id="pwOld" type="password" placeholder="今のパスワード"><input id="pwNew" type="password" placeholder="新しいパスワード(6文字以上)"><button class="btn small" data-act="changePw">変更</button></div></div>' +
         '<div class="card"><h3>端末の状態</h3><div class="note">未送信の記録: ' + S.pending + '件　/　' + (S.online ? 'オンライン' : 'オフライン') + '<br>画面 ' + APP_VER + '　/　GAS ' + esc((S.settings && S.settings.gasVersion) || '未確認') + '</div><div class="row" style="margin-top:6px"><button class="btn small" data-act="syncNow">今すぐ送信する</button><button class="btn small danger" data-act="clearCache">キャッシュを削除して更新</button></div></div>';
       setTimeout(drawQr, 350);
     }
   }
-  // ヘルプ(設定メニューのボタンから、別のウィンドウで出す)
-  function drawHelp() { var b = $('#helpWinBody'); if (b) b.innerHTML = helpHtml(); }
-  function helpHtml() {
-      var inl = cfg('statusSaveMode', 'inline') !== 'manual', mode = cfg('mapProgressMode', 'simple'), hv = SADO.helpTab || 'basic';
-      var steps = [['区域を選ぶ', '画面下の「区域」から、「会衆」「グループ」「個人」のタブで、担当の区域を選んで「開く」を押します。大きな区域を開くと、中の小さな区域がまとめて地図に出ます。「区域一覧」では、すべての区域を見られます。'],
-        ['建物を選ぶ', '地図の建物をタップします。アパートなど部屋情報のある建物はピン、一軒家などは丸で表示されます。' + (houseMode() === 'sheet' ? 'どの建物も、タップすると詳細ウィンドウが開きます。' : '一軒家などの丸は、タップするだけで記録でき(もう一度タップで次の状況)、長押しで詳細ウィンドウが開きます。')],
-        ['訪問状況を入力', inl ? '部屋ごとに「会えた」「留守」などを選ぶと、<b>その場で自動保存</b>されます。' : '部屋ごとに「会えた」「留守」などを選んだあと、詳細ウィンドウの<b>「保存」ボタンを押すと保存</b>されます。保存し忘れに注意してください。']];
-      var tips = [['👤', '名前の確認', '画面下の「設定」で、記録に残る名前を確認できます。変更は区域係にお願いします。'], ['🔠', '見やすく調整', '画面下の「設定」で、文字の大きさ・ダークモード・入力スタイルを変更できます。'],
-        mode === 'circle' ? ['⭕', '地図のサークル', '使用中の区域の建物は、輪の色で部屋の状況の割合を、中央の数字で「残りの部屋の数」を表示します。'] : (mode === 'simple' ? ['🎨', 'ピンの色', '地図の色で、建物の進み具合がわかります。<div class="hlegend"><span><i style="background:#1a73e8"></i>まだ訪問していない</span><span><i style="background:#ef6c00"></i>訪問の途中</span><span><i style="background:#188038"></i>完了</span><span><i style="background:#9aa0a6"></i>編集不可の区域</span></div>赤い枠は「拒否」、黄色い枠は「注意」の部屋がある建物です。'] : null),
-        ['📍', '現在地', '右上のボタンで、現在地が中心になるように地図が動きます。'], cfg('mapRotationEnabled', true) !== false ? ['🧭', 'コンパス', '2本指で地図を回転、もしくは端末の向きに合わせて自動で回転させられます。'] : null,
-        ['🧭', '経路', '建物の詳細ウィンドウで「経路」を押すと、Googleマップでその建物までの道順を表示します。'], ['📝', '報告', '詳細ウィンドウの「報告」から、建物や部屋について気づいたことを区域係に送れます。'],
-        ['☁️', '地図を端末に保存', '区域の横の雲のボタンで、地図の背景を端末に保存します。圏外でも地図が見られます。電波のあるところで押しておいてください。'],
-        ['📶', '電波が弱いとき', '保存できなかった訪問状況は端末に一時保存され、つながると自動で送信されます。送信前は画面上に「未送信」と表示されます。']].filter(function (x) { return x; });
-      return '<div class="htabs"><button class="' + (hv === 'basic' ? 'on' : '') + '" data-act="helpTab" data-v="basic">基本</button><button class="' + (hv === 'features' ? 'on' : '') + '" data-act="helpTab" data-v="features">機能</button></div>' +
-        (hv === 'basic' ? '<div class="card"><h3>基本の使い方</h3><ol class="hlist">' + steps.map(function (x, i) { return '<li><span class="hnum">' + (i + 1) + '</span><div><div class="htt">' + x[0] + '</div><div class="hds">' + x[1] + '</div></div></li>'; }).join('') + '</ol><button class="btn small" data-act="helpTab" data-v="features">補助機能を見る ›</button></div>'
-          : '<div class="card"><h3>補助機能</h3><ul class="hlist">' + tips.map(function (x) { return '<li><span class="hico">' + x[0] + '</span><div><div class="htt">' + x[1] + '</div><div class="hds">' + x[2] + '</div></div></li>'; }).join('') + '</ul><div class="note" style="margin-top:8px">この画面は、画面下の「ヘルプ」からいつでも見られます。</div></div>');
+  // 利用ガイド(設定メニューのボタンから、別のウィンドウで出す)。中身は guide.js(管理メニューの利用ガイドと同じもの)。必要になったときに読み込む
+  var guideP = null;
+  function loadGuideJs() {
+    if (SADO.guideHtml) return Promise.resolve(true);
+    if (guideP) return guideP;
+    guideP = new Promise(function (ok, ng) { var sc = document.createElement('script'); sc.src = 'guide.js?v=' + APP_VER; sc.onload = function () { ok(true); }; sc.onerror = function () { guideP = null; ng(new Error('利用ガイドを読み込めませんでした。電波のあるところで、もう一度開いてください。')); }; document.head.appendChild(sc); });
+    return guideP;
+  }
+  SADO.loadGuideJs = loadGuideJs;
+  document.addEventListener('input', function (ev) { var t = ev.target; if (t && t.id === 'gdQ' && t.closest('#helpWin') && SADO.guideFilter) SADO.guideFilter($('#helpWinBody'), t.value); }); // 利用ガイドの検索
+  SADO.guideInfo = function () { return { role: S.user && S.user.role, inl: cfg('statusSaveMode', 'inline') !== 'manual', mode: cfg('mapProgressMode', 'simple'), house: houseMode(), rot: cfg('mapRotationEnabled', true) !== false }; };
+  function drawHelp() {
+    var b = $('#helpWinBody'); if (!b) return;
+    b.innerHTML = '<div class="note">読み込み中…</div>';
+    loadGuideJs().then(function () { b.innerHTML = SADO.guideHtml(SADO.guideInfo()); }, function (e) { b.innerHTML = '<div class="note">' + esc(e.message) + '</div>'; });
   }
   function b64Blob(b64, mime) { var bin = atob(b64), n = bin.length, u = new Uint8Array(n); for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); }
   SADO.saveBlob = function (blob, name) {
@@ -1816,8 +1815,7 @@
       case 'layerPick': S.tileOverride = v; var lmd = document.getElementById('modal'); if (lmd) lmd.parentNode.removeChild(lmd); var tdn = tileDef(v); if (tileLayer && tileLayer.setUrl) { setTile(tdn); } break;
       case 'areaExp': { var ea = areaById(v); if (!ea || !canExp(ea)) break; var aw = !(S.areaOpen && S.areaOpen[v]); S.areaOpen = {}; S.homeOpen = {}; if (aw) S.areaOpen[v] = true; renderHome(); if (S.areaOpen[v] && !S.data[v]) { loadAreaData(v, true).then(function () { renderHome(); }, function (e) { toast(e.message, 4000); S.areaOpen[v] = false; renderHome(); }); } break; }
       case 'pickBuilding': selectArea(t.getAttribute('data-a'), v); break;
-      case 'helpTab': SADO.helpTab = v; drawHelp(); break;
-      case 'helpOpen': SADO.helpTab = 'basic'; $('#helpWin').classList.remove('hidden'); drawHelp(); break;
+      case 'helpOpen': $('#helpWin').classList.remove('hidden'); drawHelp(); break;
       case 'helpClose': $('#helpWin').classList.add('hidden'); break;
       case 'prefInput': setPref('input', v); applySettings(); renderSheet(); renderMenuBody(); break;
       case 'copyUrl': copyText(shareUrl()); break;

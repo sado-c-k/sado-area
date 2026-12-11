@@ -103,9 +103,34 @@
     go(tab);
   }
   function close() { $('#admin').classList.add('hidden'); if (SADO.activeNav) SADO.activeNav('map'); SADO.refreshBootstrap(); }
-  // ---------- 記録(年度ごとの記録ドキュメント) ----------
+  // ---------- 記録(記録シート = スプレッドシートの「使用記録」と、記録用ドキュメント) ----------
+  // 区域の使用の開始・終了は、まず記録シートに書く。「ドキュメントに記入する」を押したとき、ドキュメントと照らし合わせて、まだ書いていないものだけを書く
+  var REC_Y = '';
+  function recDate(d) { var p = String(d || '').split('-'); return p.length === 3 ? Number(p[0]) + '/' + Number(p[1]) + '/' + Number(p[2]) : ''; }
   function loadRecord() {
-    body('<div class="card"><h3>新しい年度のファイル</h3><div class="note">今の記録ドキュメントをコピーして、新しい年度のファイルを作ります。各区域の「前回完了した日付」が転記されます。(この機能は、これから育てていく予定です)</div><div class="row"><button class="btn small" data-act="ad:newYear">新しい年度のファイルを作る</button></div></div>');
+    var my = C.seq; busy(true);
+    SADO.api('getRecords', REC_Y ? { year: REC_Y } : {}, true).then(function (d) {
+      if (my !== C.seq) return; busy(false);
+      var doc = d.doc || {}, rows = d.rows || [], cur = d.year === d.cur;
+      var setRow = function (lbl) { return '<div class="row" style="margin-top:8px"><input id="docUrl" placeholder="Google ドキュメントの URL" style="flex:1;min-width:200px"><button class="btn small primary" data-act="ad:docSet">' + lbl + '</button></div>'; };
+      var st = function (r) { return r.docStart && (!r.end || r.docEnd) ? '<span style="color:var(--ok,#1e8e3e)">済</span>' : (r.docStart ? '完了日まだ' : '<b>まだ</b>'); };
+      var unit = function (u) { return { '親区域': '親', '子区域': '子' }[u] || ''; };
+      var dh;
+      if (!doc.set) dh = '<div class="note"><b>まだ指定していません。</b>記録を書く Google ドキュメントの URL を貼って「指定する」を押します(このアプリを動かしているアカウントが編集できるドキュメントにしてください)。</div>' + setRow('指定する');
+      else if (!doc.ok) dh = '<div class="note" style="color:var(--danger)">' + esc(doc.error) + '</div>' + setRow('指定し直す');
+      else {
+        dh = '<div class="bcr"><span>ドキュメント</span><b><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">' + esc(doc.title) + '</a></b></div><div class="bcr"><span>区域の行</span><b>' + (doc.blocks ? doc.blocks + '組' : 'まだありません(記入するとき、番号順の表を作ります)') + '</b></div>' +
+          '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="ad:docSync" id="docSyncBtn">ドキュメントに記入する</button><span class="note" style="margin:0">' + esc(d.cur) + '年度で、まだ書いていない記録: <b>' + (cur ? d.pending : d.curPending) + '件</b></span></div>' +
+          '<details style="margin-top:10px"><summary>別のドキュメントに変える(新しい奉仕年度になったとき)</summary><div class="note">新しい奉仕年度のドキュメントは、紙と同じ表(区域番号の行だけ)を用意して、ここで指定し直します。記入するとき、空いている「前回完了した日付」に、その区域が前の年度までに最後に完了した日を入れます。</div>' + setRow('指定し直す') + '</details>';
+      }
+      var how = '<div class="note">「ドキュメントに記入する」を押すと、この奉仕年度の記録をドキュメントと照らし合わせて、まだ書いていないもの(担当・割り当てた日付・完了した日付)だけを区域の行に書きます。親区域で使った記録は、その子区域それぞれの行に書きます。日付は「240707」の形です。区域の行がなければ番号順の位置に足し、空いている「前回完了した日付」も入れます。スプレッドシートの「訪問管理」メニューの「記録用ドキュメントに記入する」でも同じことができます。</div>';
+      var ysel = '<select id="recYear" style="width:auto">' + d.years.map(function (y) { return '<option value="' + esc(y) + '"' + (y === d.year ? ' selected' : '') + '>' + esc(y) + '年度</option>'; }).join('') + '</select>';
+      var tbl = rows.length ? '<div style="overflow-x:auto"><table class="t" id="recTbl" style="margin-top:6px"><tr><th>区域</th><th>単位</th><th>担当</th><th>割り当て</th><th>完了</th><th>記入</th></tr>' + rows.map(function (r) {
+          return '<tr><td>' + esc(r.areaName) + '</td><td>' + unit(r.unit) + '</td><td>' + esc(r.name) + '</td><td>' + recDate(r.start) + '</td><td>' + (r.end ? recDate(r.end) : '<span class="note" style="margin:0">使用中</span>') + '</td><td>' + st(r) + '</td></tr>'; }).join('') + '</table></div>'
+        : '<div class="note">この年度の記録はまだありません。</div>';
+      body('<div class="card"><h3>記録用ドキュメント</h3>' + how + dh + '</div>' +
+        '<div class="card"><h3>記録シート</h3><div class="row" style="margin:0 0 4px">' + ysel + '<span class="note" style="margin:0">' + rows.length + '件(区域の番号順)</span></div><div class="note">区域の使用を始めたとき・終えたときに、スプレッドシートの「使用記録」シートに書かれます。「記入」は、ドキュメントに書いたかどうかです。</div>' + tbl + '</div>');
+    }, function (er) { busy(false); body('<div class="card"><div class="note">' + esc(er.message) + '</div></div>'); });
   }
   function go(t) {
     tab = t; TABS.forEach(function (x) { var b = $('#adt-' + x[0]); if (b) b.classList.toggle('on', x[0] === t); });
@@ -266,7 +291,7 @@
       var a = C.ad.areas.filter(function (x) { return x.areaId === id; })[0];
       modal('使用を終了する', '<div class="note">「' + esc(a.areaName) + '」の使用を終了し、記録ドキュメントに完了日を書き込みます。</div><label id="arDoneRow" style="display:block;margin-top:8px">完了した日 <input type="date" id="arDone" value="' + SADO.today() + '"></label>' +
         '<label class="asg" style="display:block;margin-top:12px"><input type="checkbox" id="arCancel"> 開始をなかったことにする(間違えて使用を始めたとき)</label>' +
-        '<div class="note hidden" id="arCancelNote">今回の開始を取り消します。使用記録と記録用ドキュメントから今回の開始を消し、開始日・終了日・担当を前回の使用のときに戻します。最後に使った日は変わりません。訪問の記録は消えません。</div>',
+        '<div class="note hidden" id="arCancelNote">今回の開始を取り消します。記録シートから今回の開始を消し(ドキュメントに書いてあれば、その記入も消します)、開始日・終了日・担当を前回の使用のときに戻します。最後に使った日は変わりません。訪問の記録は消えません。</div>',
         '終了する', function () { if ($('#arCancel').checked) go1({ cancelStart: true }); else go1({ endDate: val('arDone') }); }, 'primary');
       var cb = document.getElementById('arCancel'); cb.onchange = function () { document.getElementById('arDoneRow').classList.toggle('hidden', cb.checked); document.getElementById('arCancelNote').classList.toggle('hidden', !cb.checked); document.getElementById('mdOk').textContent = cb.checked ? '開始を取り消す' : '終了する'; };
     } else go1({});
@@ -692,57 +717,10 @@
         r.map(function (a) { return '<tr><td>' + esc(a.areaName) + (a.inUse ? '<span class="badge use">使用中</span>' : '') + '</td><td><b>' + a.score + '</b></td><td><div class="bar"><i style="width:' + Math.round(a.rate * 100) + '%"></i></div>' + Math.round(a.rate * 100) + '% (' + a.done + '/' + a.total + ')</td><td>' + a.remaining + '</td><td>' + a.revisit + '</td><td>' + a.reject + '/' + a.caution + '</td><td>' + esc(a.lastDoneDate || '—') + (a.daysSince != null ? '<div class="note">' + a.daysSince + '日前</div>' : '') + '</td></tr>'; }).join('') + '</table></div>';
   }
 
-  // ---------- 利用ガイド(アプリの使い方・各機能の解説・困ったとき) ----------
-  var GD = { open: 'start' };
+  // ---------- 利用ガイド(中身は guide.js。画面下の「設定」→「利用ガイド」と同じもの) ----------
   function loadGuide() {
-    var cn = CN().join('・'), apt = (SADO.cats().filter(function (c) { return c.kind === 'A'; })[0] || { name: 'アパート' }).name;
-    var sec = function (title, items) { return '<div class="gd-sec"><h3>' + esc(title) + '</h3>' + items.map(function (x) { return '<details class="gd"' + (GD.open === x[0] ? ' open' : '') + ' data-gd="' + x[0] + '"><summary>' + esc(x[1]) + '</summary><div class="gd-b">' + x[2] + '</div></details>'; }).join('') + '</div>'; };
-    var ul = function (a) { return '<ul>' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'; };
-    var ol = function (a) { return '<ol>' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
-    var h = '<div class="card"><h3>利用ガイド</h3><div class="note">このアプリの使い方、各機能のくわしい説明、困ったときの対処をまとめています。項目を押すと開きます。奉仕者向けの説明は、各自の「設定」→「使い方」にもあります。</div><input type="search" id="gdQ" placeholder="ガイドを検索(例: オフライン、パスワード)"></div>';
-    h += sec('はじめに', [
-      ['start', 'このアプリでできること', ul(['地図で担当の区域を開き、建物・部屋ごとに訪問状況(会えた・留守など)を記録します。', '電波がない場所でも記録でき、電波が戻ると自動で送信されます(画面上の「送信待ち n件」「同期済み」で確認できます)。', '区域係は、区域の使用開始・終了、担当の割り当て、建物・部屋の編集、分析などを行います。'])],
-      ['roles', '権限の違い(奉仕者・奉仕者α・編集者・区域係)', ul(['<b>' + esc(RN('editor')) + '</b>(奉仕者): 担当になっている使用中の区域で、訪問状況を記録します。気づいたことを「報告」で送れます。', '<b>' + esc(RN('editorPlus')) + '</b>(奉仕者α): 奉仕者のことに加えて、使用中の区域では「拒否」「注意」の部屋のメモをいつも見られます(動作設定の「メモを全員に表示」がオフでも)。担当になっている使用中の区域では、建物の詳細で部屋の「拒否」「注意」の印とメモを編集できます。', '<b>' + esc(RN('maintainer')) + '</b>(編集者): 奉仕者のことに加えて、親区域以外のすべての区域で、建物・部屋の追加や変更ができます(使用中や担当は問いません。地図の編集モード・編集メニュー)。編集モードの建物の詳細で、部屋の並び順も変えられます(最初は部屋名の番号順。並べ替えて保存した建物は、その順)。', '<b>' + esc(RN('admin')) + '</b>(区域係): すべての操作ができます。区域の追加・境界線・使用開始と終了・担当・アカウント・動作設定・分析などは、区域係だけです。', '権限の名前は、管理メニューの動作設定「権限の表示名」で変えられます。'])],
-      ['login', 'ログインと端末への追加', ol(['配られたIDとパスワードでログインします。5回続けて間違えると、15分ロックされます。', 'ホーム画面に追加すると、アプリのように使えます(iPhone: 共有ボタン →「ホーム画面に追加」/ Android: メニュー →「アプリをインストール」または「ホーム画面に追加」)。', 'ログインは30日間保たれます。共用の端末では、使い終わったら「設定」→「ログアウト」を押してください。'])]
-    ]);
-    h += sec('ふだんの使い方', [
-      ['area', '区域を開く', ol(['画面下の「区域」を押し、「会衆」「グループ」「個人」のタブから担当の区域を選びます。「区域一覧」ではすべての区域を見られ、区分(' + esc(cn) + ')で切り替えます。', '大きな区域(親区域)を開くと、中の小さな区域(子区域)の枠が地図に出ます。記録するときは、地図の枠をタップして子区域を選びます。', '左上の矢印(‹)で、区域の選択を解除して全体の地図に戻ります。'])],
-      ['record', '訪問状況を記録する', ul(['一軒家などの丸は、設定によって、タップするたびに状況が進むか、詳細ウィンドウが開きます(管理 → 動作設定「一軒家のタップ」/各自の「設定」)。', 'ピンの建物(集合住宅)は、タップすると詳細ウィンドウが開き、部屋ごとに状況を選びます。', '保存のしかたは動作設定で決まります。「すぐ保存」なら押した時点で、「保存ボタンで保存」なら「保存(n)」を押したときに送信されます。', '区域係は、部屋ごとに「拒否」「注意」の印とメモを付けられます。'])],
-      ['offline', '電波のない場所で使う', ul(['一度開いた区域は、端末に保存されます。電波がない間の記録は端末に残り、電波が戻ると自動で送信されます。', '地図の画像も見られるようにするには、電波のある場所で、区域カードの雲のマーク →「オフラインでも使用」を押します(保存が終わると書類のマークに変わります)。', '「' + esc(apt) + '」など建物の一覧を開く区分では、雲のマークは「オフラインでも使用」だけです(印刷用のPDF・画像はありません)。'])],
-      ['hand', '手書きメモを書く', ul(['子区域(またはアパートなど親区域のない区域)を開くと、地図の左下にペンのボタンが出ます。押すと、ボタンが上に伸びて道具が並びます(下から: 色・太さ・消しゴム・戻す・完了)。', '「色」「太さ」を押すと、横に選ぶ窓が出ます(最初は赤・太さ3)。太さは1〜5の5段階です。色の窓の下の「濃さ」のバーで、線の濃さ(透け具合)を変えられます(最初は70%)。窓が出ているときに地図をタップすると、窓が閉じるだけで線は引かれません。線の太さは、どの拡大率で書いても同じ太さになり、地図と一緒に拡大・縮小します(区域を開いたときの拡大率で、選んだ太さになります)。', '消しゴムでなぞった線を1本ずつ消せます(消した線は完全に削除されます)。↶(戻す)で直前の操作を取り消せます。書き終えたら「完了」(またはいちばん下のペン)を押すと、まとめて送信されます(電波がないときは、つながったときに送ります)。', 'Apple Pencil などのペンが触れると、ペンだけで書ける状態に切り替わり、指は地図の移動・拡大に使えます(手のひらが当たっても線は引かれません)。ペンを認識した最初のタッチでは線は引かれず、次のタッチから書けます。手書きメモを閉じて開き直すと、ペンの認識はリセットされ、また指でも書けます。ペンのない端末では1本指で書き、2本指で地図を動かします。', 'メモは全員に見え、全員が書いたり消したりできます。書いていないときは、メモの線を押しても下の建物が反応します。一括クリアでまとめて消すこともできます。'])],
-      ['report', '気づいたことを報告する', ul(['画面下の「報告」から、区分 → 区域 → 建物 の順に場所を選び、内容を書いて送ります。場所はわかる範囲でかまいません。', '親区域の「(全体)」も選べます。建物を選ぶときは、子区域を選んでください。', '送った報告は、区域係が「管理」→「報告一覧」で確認します。'])],
-      ['prefs', '各自の設定(見た目・使い方)', ul(['「設定」で、表示サイズ(文字の大きさが変わり、検索ボックス・地図のボタン・メニューのボタン・建物の詳細の訪問記録のボタン・手書きメモの道具も、文字が入る大きさまで少し大きくなります。地図の建物の丸の大きさは変わりません)・テーマ(明るい/暗い/自動)・画面のテーマ(テーマ1・テーマ3)・入力のスタイル・一軒家のタップ・地図に表示する区域(すべて/担当だけ)を変えられます。設定はアカウントごとに保存され、別の端末でも同じになります。', '地図右下のスイッチ(' + esc(cn) + ')で、区分ごとの枠の表示を切り替えられます(端末ごと)。編集モードでは、重なった枠から選びやすくするのに使えます。'])],
-      ['map', '地図の操作', ul(['右上の◎で現在地へ移動し、現在地を追いかけます。追いかけている間にもう一度押すと、端末の向きに合わせて地図が回ります。もう一度押すと北が上に戻ります。', '2本指で回すと、地図を自由に回せます。北を上に戻すボタンが出ます。', '左下のボタンで、地図の種類(国土地理院・OpenStreetMap・航空写真など)を切り替えられます。', '建物詳細の「経路」で、Googleマップの道案内を開けます。'])]
-    ]);
-    h += sec('区域係・編集者の機能', [
-      ['edit', '地図の編集モード', ul(['画面下の「編集」または管理の「地図で編集する」で入ります。画面の外枠が赤くなります。', '区域を選ぶと、2行目に「＋一軒家」「＋集合住宅」「複数選択」(区域係は「境界変更」も)が出ます。地図をタップして建物を置き、ピンをドラッグして位置を直します。', '<b>複数選択</b>: 建物をタップして選ぶか、「四角で選ぶ」をオンにして地図をなぞると、まとめて選べます。「削除」でまとめて削除し、「削除済みを戻す」で元に戻せます。', '<b>境界変更</b>(区域係): 区域の枠の角をドラッグして形を直します。枠の中に入った建物は、自動でその区域に移ります(' + esc(apt) + 'の仲間の区分は除く)。', '1行目の「＋親区域」「＋子区域」「＋' + esc(apt) + '区域」で、新しい区域を描いて追加できます(区域係)。', '最後に「保存して終了」を押します。「戻す」で1つずつ取り消せます。'])],
-      ['admAreas', '管理: 区域管理', ul(['区域の使用開始・終了、担当(会衆・グループ・個人)、使用開始日を設定します。', '間違えて使用を始めたときは、「使用中」をオフにして保存し、出てきた画面で「開始をなかったことにする」にチェックを入れます。使用記録と記録用ドキュメントから今回の開始が消え、開始日・終了日・担当が前回の使用のときに戻ります。', '期限(終了日、または開始日から動作設定の月数)が来た区域は、自動で使用が終わります。', '「使用中の区域のみ表示」で、一覧を絞れます。', '<b>並び替え</b>: 同じ行の右端の「並び替え」で、区域の順番を↑↓で入れ替えます。親区域の並び(区分ごと)と、「子区域 ›」で開く子区域の並びを変えられます。「番号順にそろえる」で、名前の番号順に戻せます。保存すると、区域メニュー・区域管理・報告の並びに反映されます。'])],
-      ['admBulk', '管理: 一括クリア', ul(['年度の切り替えなどで、区域の訪問状況・メモ・手書きメモをまとめて消します(手書きメモは区域単位のときだけ選べます)。対象範囲(区分・親区域・区域)を選んで実行します。', '直前の1回は「元に戻す」で戻せます。'])],
-      ['admReports', '管理: 報告一覧', ul(['奉仕者から届いた報告を読みます。対応したら削除してください。'])],
-      ['admEdit', '管理: 区域編集(メニュー内で編集する)', ul(['区域の名前・区分・所属の変更、建物のまとめての移動、非表示・元に戻す・完全に削除ができます。', '完全に削除すると、中の建物・部屋・記録ごと消え、元に戻せません。迷ったら「非表示」にしてください。'])],
-      ['admAcc', '管理: アカウント', ul(['ログインするユーザー(奉仕者・編集者・区域係)とグループを管理します。「会衆」は全員が入る特別なグループです。', 'パスワードを忘れた人は、ここで新しいパスワードを設定し直します。'])],
-      ['admSet', '管理: 動作設定', ul(['アプリの名前、読み込み中のロゴ、地図の種類と最初の位置、自動終了までの月数、訪問状況の選択肢(名前・色・順番)、保存のしかた、自動更新の間隔、ピンの表示、地図の回転などを決めます。全員の画面に反映されます。', '<b>区域の分類と色と透過</b>: 区分(' + esc(cn) + ')の名前の変更・追加・並べ替え・削除と、枠の色・濃さを決めます。名前を変えると、区域の区分もまとめて書き換わります。区域が残っている区分は削除できません。', '最後に「設定を保存」を押します。'])],
-      ['admLogs', '管理: 履歴・ログ / 記録', ul(['履歴・ログ: 区域の使用記録と、データの更新履歴を見られます。', '記録: 新しい年度の記録ドキュメント(Googleドキュメント)を作ります。'])],
-      ['admAna', '管理: 分析', ul(['<b>時間帯ごと・曜日ごと</b>: いつ訪問していて、どの時間帯・曜日に「会えた」割合が高いかを、グラフと表で見られます。', '<b>曜日と時間帯の組み合わせ</b>: 数字が訪問数、色の濃さが会えた割合です。訪問数が少ないマスは参考程度に。', '<b>再訪で会えた割合</b>: 留守などのあとに再訪して、会えた割合です。', '<b>週ごとの訪問数・区分ごと</b>: 活動量の推移と、区分ごとの内訳です。', '<b>次に訪問する区域の目安</b>: 残りの部屋と、前回完了からの日数をもとにした「おすすめ度」です。', '期間(全期間・1年・90日・30日)と区分で絞れます。訪問ログは v111 から記録しています。それより前は、部屋ごとの最後の1回だけを数えます。', '動作設定の「分析機能」をオフにすると、分析タブが消えます(訪問ログの記録は続きます)。'])],
-      ['admIO', '管理: 取込・書出', ul(['QGISなどで作った区域・建物・部屋のCSVを取り込みます。同じIDの行は上書き、新しいIDの行は追加です。順番は 区域 → グループ → 担当者 → 建物 → 部屋 です。', '建物・部屋の記録を、uuid2つきのCSVで書き出して、QGISに戻せます。'])]
-    ]);
-    h += sec('困ったとき(トラブルシューティング)', [
-      ['tUpdate', '画面が古いまま・新しい機能が出ない', ol(['「設定」→「端末の状態」で、画面の版(例: 画面 v111)を確かめます。', '「設定」の「キャッシュを削除して更新」を押します。', 'それでも変わらないときは、アプリ(ブラウザ)をいったん完全に閉じて、開き直してください。'])],
-      ['tSync', '「送信待ち」が減らない・記録が反映されない', ul(['電波の良い場所で、「設定」→「今すぐ送信する」を押します。', '「送信できなかった記録があります」と出たときは、その区域が使用中でない・担当外などの理由です。区域係に確認してください。', '送信待ちの記録は端末に残っています。<b>アプリのデータ(サイトのデータ)を消すと失われる</b>ので、送信が終わるまで消さないでください。'])],
-      ['tOffline', '「オフライン」のまま戻らない', ul(['電波が戻ると、数秒で自動的にオンラインに戻ります。戻らないときは、画面を一度閉じて開き直してください。', '機内モードやWi-Fiの切り替え直後は、少し待ってから操作してください。'])],
-      ['tLogin', 'ログインできない・急にログイン画面になる', ul(['IDとパスワードを確かめます(大文字・小文字も区別します)。5回間違えると15分ロックされます。', 'アカウントが無効になった・ログインから30日たった、などのときはログイン画面に戻ります。もう一度ログインしてください。', 'パスワードを忘れたときは、区域係に設定し直してもらいます。'])],
-      ['tMap', '地図が表示されない・灰色のまま', ul(['電波がない場所では、保存していない地図の画像は出ません。電波のある場所で、雲のマーク →「オフラインでも使用」で保存しておきます。', '左下のボタンで地図の種類を切り替えてみてください。', 'とても大きく拡大すると、地図の種類によっては画像がない拡大率があります。少し縮小してください。'])],
-      ['tGps', '現在地が出ない・矢印の向きがおかしい', ul(['端末の設定で、ブラウザ(またはホーム画面のアプリ)に位置情報の利用を許可してください。', '建物の中や電波の弱い場所では、位置がずれることがあります。', '矢印の向きは端末の方位センサーを使います。向きがずれるときは、端末を8の字に動かすと直ることがあります(折りたたみ端末の横向きにも対応しています)。'])],
-      ['tEdit', '編集できない・「見るだけです」と出る', ul(['訪問状況の記録は、使用中で、自分(グループ・会衆を含む)が担当の区域だけです。', '建物・部屋の編集は、編集者と区域係だけです(編集者は親区域以外)。', '区域係の端末でも、使用中でない区域の訪問状況は記録できません。区域管理で使用を開始してください。'])],
-      ['tSlow', '読み込みが遅い', ul(['区域を開くときや保存のとき、サーバー(Googleのスプレッドシート)とのやりとりに数秒かかります。くるくるが消えるまで待ってください。', '一度開いた区域は端末に保存されるので、2回目からはすぐに表示されます。', '電波の弱い場所では、時間がかかることがあります。'])],
-      ['tAdmin', '区域係向け: データがおかしいとき', ul(['スプレッドシートの列は並べ替えても動きますが、1行目の見出しの名前は変えないでください。', '間違えて区域を「非表示」にしたときは、区域編集の「非表示も表示」から元に戻せます。完全に削除したものは戻せません。', 'GASのコード(Code.gs)を更新したときは、「デプロイを管理」から新しいバージョンにしないと反映されません。'])]
-    ]);
-    body(h);
-  }
-  function guideFilter(q) {
-    q = String(q || '').trim().toLowerCase();
-    [].slice.call(document.querySelectorAll('#adBody details.gd')).forEach(function (d) { var hit = !q || d.textContent.toLowerCase().indexOf(q) >= 0; d.style.display = hit ? '' : 'none'; if (q && hit) d.open = true; });
-    [].slice.call(document.querySelectorAll('#adBody .gd-sec')).forEach(function (s0) { s0.style.display = [].some.call(s0.querySelectorAll('details.gd'), function (d) { return d.style.display !== 'none'; }) ? '' : 'none'; });
+    var my = C.seq; busy(true);
+    SADO.loadGuideJs().then(function () { if (my !== C.seq) return; busy(false); body(SADO.guideHtml(SADO.guideInfo())); }, function (e) { busy(false); body('<div class="card"><div class="note">' + esc(e.message) + '</div></div>'); });
   }
 
   // ---------- 取込・書出 ----------
@@ -858,7 +836,11 @@
       case 'toggleArea': after(api('setActive', { kind: 'area', id: v, active: on === '1' }), '変更しました。', function () { bump(); go('edit'); }); break;
       case 'asgMode': ['group', 'user', 'all'].forEach(function (m) { $('#asg' + m.charAt(0).toUpperCase() + m.slice(1)).classList.toggle('hidden', m !== v); $('#asg-' + m).classList.toggle('on', m === v); }); break;
       case 'autoEnd': after(api('runAutoEnd'), function (r) { return r.ended.length ? '自動で終了: ' + r.ended.join('、') + (r.warnings.length ? '\n(注意) ' + r.warnings[0] : '') : '期限が来た区域はありません。'; }, refreshAreas); break;
-      case 'newYear': if (window.confirm('今の記録ドキュメントをコピーして、新しい年度のファイルを作ります。各区域の「前回完了した日付」が転記されます。よろしいですか？')) after(api('createNewYearDoc'), function (r) { return r.label + '年度のファイルを作りました(' + r.areasCarried + '区域を転記)。\n' + r.url; }, null); break;
+      case 'docSet': var du = (val('docUrl') || '').trim(), dm = du.match(/\/d\/([A-Za-z0-9_-]{20,})/), did = dm ? dm[1] : du;
+        if (!/^[A-Za-z0-9_-]{20,}$/.test(did)) { toast('Google ドキュメントの URL を貼ってください。'); break; }
+        after(api('saveSettings', { values: { logDocId: did } }), '記録用ドキュメントを指定しました。', loadRecord); break;
+      case 'docSync': modal('ドキュメントに記入する', '<div class="note">この奉仕年度の記録を、記録用ドキュメントと照らし合わせて、まだ書いていないものだけを書きます。空いている「前回完了した日付」も入れます。ドキュメントが大きいと、1分ほどかかることがあります。</div>', '記入する', function () {
+          after(api('docSync'), function (r) { return '記入しました(割り当てた日付 ' + r.starts + '件・完了した日付 ' + r.ends + '件' + (r.added ? '・足した区域の行 ' + r.added + '組' : '') + (r.last ? '・前回完了した日付 ' + r.last + '区域' : '') + ')。'; }, loadRecord); }, 'primary'); break;
       // データ編集
       case 'posMap': { var m = SADO.map; if (!m) { toast('地図が開かれていません。'); break; } var c = m.getCenter(); $('#nbLat').value = c.lat.toFixed(6); $('#nbLng').value = c.lng.toFixed(6); toast('地図の中心の位置を入れました。(管理画面を閉じて地図を動かし、もう一度開いて入れ直せます)'); break; }
       case 'posGps': { if (!navigator.geolocation) { toast('位置情報が使えません。'); break; } navigator.geolocation.getCurrentPosition(function (p) { $('#nbLat').value = p.coords.latitude.toFixed(6); $('#nbLng').value = p.coords.longitude.toFixed(6); }, function () { toast('位置を取得できませんでした。'); }, { enableHighAccuracy: true, timeout: 15000 }); break; }
@@ -904,9 +886,10 @@
       case 'export': api('exportCsv', { kind: v }).then(function (r) { SADO.saveBlob(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }), r.filename); }, fail); break;
     }
   };
-  document.addEventListener('input', function (ev) { var t = ev.target; if (t.id === 'gdQ') { guideFilter(t.value); return; } if (t.id === 'asgQ') { var q = t.value.trim().toLowerCase(), ls = document.querySelectorAll('#asgUser .asg'); for (var i = 0; i < ls.length; i++) ls[i].classList.toggle('hidden', !!q && ls[i].getAttribute('data-name').indexOf(q) < 0); } else if (t.id === 'usQ') { A.q = t.value; drawUsers(); } else if (t.id === 'arQ') { C.q = t.value; drawAreaList(); } else if (t.getAttribute && t.getAttribute('data-ue') && t.getAttribute('data-f') === 'displayName') { var k = t.getAttribute('data-ue'); (A.ud[k] = A.ud[k] || {}).displayName = t.value; t.closest('.urow').classList.add('chg'); } });
+  document.addEventListener('input', function (ev) { var t = ev.target; if (t.id === 'gdQ' && t.closest('#adBody')) { SADO.guideFilter(document.getElementById('adBody'), t.value); return; } if (t.id === 'asgQ') { var q = t.value.trim().toLowerCase(), ls = document.querySelectorAll('#asgUser .asg'); for (var i = 0; i < ls.length; i++) ls[i].classList.toggle('hidden', !!q && ls[i].getAttribute('data-name').indexOf(q) < 0); } else if (t.id === 'usQ') { A.q = t.value; drawUsers(); } else if (t.id === 'arQ') { C.q = t.value; drawAreaList(); } else if (t.getAttribute && t.getAttribute('data-ue') && t.getAttribute('data-f') === 'displayName') { var k = t.getAttribute('data-ue'); (A.ud[k] = A.ud[k] || {}).displayName = t.value; t.closest('.urow').classList.add('chg'); } });
   document.addEventListener('change', function (ev) {
     var t = ev.target;
+    if (t.id === 'recYear') { REC_Y = t.value; loadRecord(); return; }
     if (t.getAttribute && t.getAttribute('data-cat')) { api('setAreaCategory', { areaId: t.getAttribute('data-cat'), category: t.value }).then(function () { toast('区分を「' + t.value + '」にしました。'); if (C.ad) C.ad.areas.forEach(function (a) { if (a.areaId === t.getAttribute('data-cat')) a.category = t.value; }); }, fail); return; }
     if (t.getAttribute && t.getAttribute('data-ue')) { var k = t.getAttribute('data-ue'), f = t.getAttribute('data-f'); (A.ud[k] = A.ud[k] || {})[f] = f === 'active' ? t.checked : t.value; t.closest('.urow').classList.add('chg'); return; }
     if (t.getAttribute && t.getAttribute('data-ge')) { var gk = t.getAttribute('data-ge'); (A.gd[gk] = A.gd[gk] || {})[t.getAttribute('data-f')] = t.value; t.closest('.urow').classList.add('chg'); return; }
