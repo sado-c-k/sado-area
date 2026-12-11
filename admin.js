@@ -113,15 +113,20 @@
       if (my !== C.seq) return; busy(false);
       var doc = d.doc || {}, rows = d.rows || [], cur = d.year === d.cur;
       var setRow = function (lbl) { return '<div class="row" style="margin-top:8px"><input id="docUrl" placeholder="Google ドキュメントの URL" style="flex:1;min-width:200px"><button class="btn small primary" data-act="ad:docSet">' + lbl + '</button></div>'; };
-      var st = function (r) { return r.docStart && (!r.end || r.docEnd) ? '<span style="color:var(--ok,#1e8e3e)">済</span>' : (r.docStart ? '完了日まだ' : '<b>まだ</b>'); };
+      var st = function (r) { return r.skip ? '<span class="note" style="margin:0" title="区域がない(消した・使わない区域)ので、ドキュメントには書きません">対象外</span>' : r.docStart && (!r.end || r.docEnd) ? '<span style="color:var(--ok,#1e8e3e)">済</span>' : (r.docStart ? '完了日まだ' : '<b>まだ</b>'); };
       var unit = function (u) { return { '親区域': '親', '子区域': '子' }[u] || ''; };
       var dh;
       if (!doc.set) dh = '<div class="note"><b>まだ指定していません。</b>記録を書く Google ドキュメントの URL を貼って「指定する」を押します(このアプリを動かしているアカウントが編集できるドキュメントにしてください)。</div>' + setRow('指定する');
-      else if (!doc.ok) dh = '<div class="note" style="color:var(--danger)">' + esc(doc.error) + '</div>' + setRow('指定し直す');
       else {
-        dh = '<div class="bcr"><span>ドキュメント</span><b><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">' + esc(doc.title) + '</a></b></div><div class="bcr"><span>区域の行</span><b>' + (doc.blocks ? doc.blocks + '組' : 'まだありません(記入するとき、番号順の表を作ります)') + '</b></div>' +
+        dh = '<div class="bcr"><span>ドキュメント</span><b id="docTitle"><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">(名前を確かめています…)</a></b></div>' + (doc.blocks >= 0 ? '<div class="bcr"><span>区域の行</span><b>' + (doc.blocks ? doc.blocks + '組(前回の記入のとき)' : 'まだありません(記入するとき、番号順の表を作ります)') + '</b></div>' : '') +
           '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="ad:docSync" id="docSyncBtn">ドキュメントに記入する</button><span class="note" style="margin:0">' + esc(d.cur) + '年度で、まだ書いていない記録: <b>' + (cur ? d.pending : d.curPending) + '件</b></span></div>' +
           '<details style="margin-top:10px"><summary>別のドキュメントに変える(新しい奉仕年度になったとき)</summary><div class="note">新しい奉仕年度のドキュメントは、紙と同じ表(区域番号の行だけ)を用意して、ここで指定し直します。記入するとき、空いている「前回完了した日付」に、その区域が前の年度までに最後に完了した日を入れます。</div>' + setRow('指定し直す') + '</details>';
+        // ドキュメントを開くのは時間がかかるので、表を出したあとで名前を確かめる
+        SADO.api('getDocInfo', {}, true).then(function (inf) {
+          var e = document.getElementById('docTitle'); if (!e || my !== C.seq) return;
+          if (!inf.ok) { e.parentNode.outerHTML = '<div class="note" style="color:var(--danger)">' + esc(inf.error || '開けません') + '</div>'; return; }
+          e.innerHTML = '<a href="' + esc(inf.url) + '" target="_blank" rel="noopener">' + esc(inf.title) + '</a>';
+        }, function () {});
       }
       var how = '<div class="note">「ドキュメントに記入する」を押すと、この奉仕年度の記録をドキュメントと照らし合わせて、まだ書いていないもの(担当・割り当てた日付・完了した日付)だけを区域の行に書きます。親区域で使った記録は、その子区域それぞれの行に書きます。日付は「240707」の形です。区域の行がなければ番号順の位置に足し、空いている「前回完了した日付」も入れます。スプレッドシートの「訪問管理」メニューの「記録用ドキュメントに記入する」でも同じことができます。</div>';
       var ysel = '<select id="recYear" style="width:auto">' + d.years.map(function (y) { return '<option value="' + esc(y) + '"' + (y === d.year ? ' selected' : '') + '>' + esc(y) + '年度</option>'; }).join('') + '</select>';
