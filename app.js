@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v139'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v141'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -181,7 +181,7 @@
       S.pub = r[2] || null; S.frames = r[3] || null;
       if (r[0] && r[0].token) {
         S.token = r[0].token; S.user = r[0].user;
-        if (r[1]) { S.settings = r[1].settings; S.areas = r[1].areas; applySettings(); }
+        if (r[1]) { S.settings = r[1].settings; S.areas = r[1].areas; applySettings(); S.bootCopy = r[1]; }
         S.areasLoading = !(r[1] && r[1].areas && r[1].areas.length);
         enterApp();
       } else showLogin();
@@ -199,7 +199,7 @@
     S.token = r.token; S.user = r.user;
     return idb.set('kv', 'session', { token: r.token, user: r.user }).then(function () {
       $('#loginScreen').classList.add('hidden'); $('#boot').classList.remove('hidden');
-      return api('getBootstrap', {}, true).then(function (b) { S.settings = b.settings; S.areas = b.areas; S.user = b.user; mergePrefs(b.prefs); S.bootAt = Date.now(); applySettings(); idb.set('kv', 'bootstrap', { settings: b.settings, areas: b.areas }); }, function () {}).then(function () { S.areasLoading = false; enterApp(); });
+      return api('getBootstrap', {}, true).then(function (b) { S.settings = b.settings; S.areas = b.areas; S.user = b.user; mergePrefs(b.prefs); S.bootAt = Date.now(); applySettings(); saveBoot(b); }, function () {}).then(function () { S.areasLoading = false; enterApp(); });
     });
   }
   function doLogin() {
@@ -231,10 +231,14 @@
   }
   SADO.loadStaff = loadStaff;
   function bootDone() { S.bootHold = false; clearTimeout(S.bootT); var e = $('#boot'); if (e) e.classList.add('hidden'); }
+  // 起動データを端末に保存する(次に開いたとき、版を送って「変わった?」だけ確かめる)
+  function saveBoot(b) { S.bootCopy = { settings: b.settings, areas: b.areas, user: b.user, prefs: b.prefs, ver: b.ver || '', loginId: b.user && b.user.loginId }; idb.set('kv', 'bootstrap', S.bootCopy); }
   function refreshBootstrap() {
-    return api('getBootstrap').then(function (b) {
+    var cp = S.bootCopy, prm = cp && cp.ver && cp.user && S.user && cp.loginId === S.user.loginId ? { ifVer: cp.ver } : {}; // 変わっていなければ、サーバーは「同じ」とだけ返す(以前は毎回 約270KB を受け取っていた)
+    return api('getBootstrap', prm).then(function (b) {
+      if (b && b.same) b = { settings: cp.settings, areas: cp.areas, user: cp.user, prefs: cp.prefs, ver: cp.ver, same: true };
       S.settings = b.settings; S.areas = b.areas; S.user = b.user; mergePrefs(b.prefs); applySettings(); S.areasLoading = false; schedulePrefetch();
-      idb.set('kv', 'bootstrap', { settings: b.settings, areas: b.areas });
+      if (!b.same) saveBoot(b);
       $('#hdrTitle').textContent = b.settings.appTitle || '佐渡住宅GAS';
       renderLegend(); drawFrames(); showNav(); loadStaff();
       if (S.cur) { var a = areaById(S.cur); if (a && S.data[S.cur]) { S.data[S.cur].area = a; drawBuildings(); renderSheet(); } }
@@ -1000,11 +1004,18 @@
   // 建物の詳細を開いていなくても動く。メニューや管理画面を開いているとき、手書きメモを書いているとき、未送信があるときは休む
   function mapVisible() { return ['#home', '#menu', '#admin'].every(function (q) { var e = $(q); return !e || e.classList.contains('hidden'); }); }
   SADO._autoTick = autoTick; // 動作確認用
+  // 画面を触っていない間(変化もないとき)は、自動更新の間隔を延ばす: 2分で2倍、4分で4倍。触れた瞬間、間隔が過ぎていればすぐ確かめる
+  var lastTouch = Date.now();
+  function idleMult() { var idle = Date.now() - Math.max(lastTouch, S.lastChangeAt || 0); return idle < 120000 ? 1 : idle < 240000 ? 2 : 4; }
+  function touched(t) { lastTouch = t || Date.now(); }
+  ['pointerdown', 'keydown', 'wheel'].forEach(function (ev) { document.addEventListener(ev, function () { var was = idleMult(); touched(); if (was > 1) setTimeout(function () { autoTick(false); }, 400); }, true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { touched(); setTimeout(function () { autoTick(false); }, 1500); } });
+  SADO._touch = touched; SADO._idleMult = idleMult; // 動作確認用
   function autoTick(force) {
     if (!S.cur || S.edit || document.hidden || !S.online || S.pending > 0 || draftCount() || H.on || !mapVisible()) return false;
     if (cfg('autoRefreshEnabled', true) === false) return false;
     if (autoGapAt !== lastAuto) { autoGapAt = lastAuto; autoGap = Math.max(5, Number(cfg('autoRefreshIntervalSec', 15))) * 1000 * (0.85 + Math.random() * 0.4); } // 間隔を端末ごと・回ごとに0.85〜1.25倍にずらす(全員が同じ瞬間に問い合わせない)
-    if (!force && Date.now() - lastAuto < autoGap) return false;
+    if (!force && Date.now() - lastAuto < autoGap * idleMult()) return false;
     var ae = document.activeElement; if (ae && ae.closest && ae.closest('#sheet') && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return false;
     sheetRefresh(true); return true;
   }
@@ -1877,6 +1888,11 @@
   SADO.getMap = function () { return map; };
   // 区域を読み直して地図を描き直す。lite(自動更新)のときは、何も変わっていなければ描き直さない。大きな区域は selectParent の中で描くので、二重に描かない
   SADO.reloadCur = function (lite) {
+    if (!S.cur) return Promise.resolve(); var r0 = dataRev;
+    if (lite) { var pr = SADO.reloadCur0(lite); return pr.then(function (v) { if (dataRev !== r0) S.lastChangeAt = Date.now(); return v; }); } // 変化があったあとは、しばらく間隔を延ばさない
+    return SADO.reloadCur0(lite);
+  };
+  SADO.reloadCur0 = function (lite) {
     if (!S.cur) return Promise.resolve(); var r0 = dataRev;
     if (S.merged && lite) { // 大きな区域の自動更新: 小さな区域をまとめて1回の通信で確かめる(小さな区域を選んでいれば、その区域だけ)
       var pid = S.cur, ids = S.sub ? [S.sub] : (S.kids || []).slice();

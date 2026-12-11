@@ -30,18 +30,39 @@
       return w;
     }
     var key = ckey(a, p), hit = CACHE[key], rev = REV;
-    var f = SADO.api(a, p, QUIET_).then(function (r) { if (rev === REV) CACHE[key] = r; return r; });
+    var f = fetchGet(a, p, hit).then(function (r) { if (rev === REV) CACHE[key] = r; return r; });
     if (hit !== undefined) { // すでに持っているものは、すぐ出す。裏で取り直して、変わっていたら描き直す
       f.then(function (r) { if (rev === REV && my === C.seq && JSON.stringify(r) !== JSON.stringify(hit) && !typing() && !document.getElementById('modal')) go(tab); }, function () {});
       return new Promise(function (res) { res(clone(hit)); }).then(function (r) { if (my !== C.seq) return new Promise(function () {}); return r; });
     }
     return new Promise(function (res, rej) { f.then(function (r) { if (my === C.seq) res(clone(r)); }, function (e) { if (my === C.seq) rej(e); }); });
   }
-  var PRE_ = ['getAdminAreas', 'getProgress', 'getUsers', 'getReports', 'getSettings'];
-  var preAt = 0;
+  var preAt = 0, BUNDLE_ = ['getAdminAreas', 'getUsers', 'getReports', 'getSettings'], VER_ = {};
+  // 区域一覧・アカウント・報告・動作設定は、持っている版を送って「変わった?」だけ確かめる(同じなら中身を受け取らない。以前は開くたびに全部受け取っていた)
+  function fetchGet(a, p, hit) {
+    if (BUNDLE_.indexOf(a) < 0 || Object.keys(p || {}).length) return SADO.api(a, p, QUIET_);
+    var v = hit !== undefined ? VER_[a] || '' : '', me = SADO.S.user && SADO.S.user.loginId;
+    return SADO.api('getAdminBundle', { items: [{ action: a, ifVer: v }] }, QUIET_).then(function (r) {
+      var x = r && r.results && r.results[a]; if (!x) throw new Error('読み込めませんでした。'); if (x.error) throw new Error(x.error);
+      if (x.same && hit !== undefined) return hit;
+      VER_[a] = x.ver; SADO.idb.set('kv', 'adm:' + a, { loginId: me, ver: x.ver, data: x.data }); return x.data;
+    });
+  }
   SADO.prefetchAdmin = function () { // 管理メニューのデータを、先に取っておく(開いたときに、待たずに出る)
     if (preAt && Date.now() - preAt < 60000) return; preAt = Date.now(); // 起動のときに2か所から呼ばれても、1回だけ読む(以前は同じ5つを2回ずつ読んでいた)
-    var rev = REV; PRE_.reduce(function (pr, a) { return pr.then(function () { return (a === 'getProgress' && SADO.loadProg ? SADO.loadProg().then(function () { if (!SADO.S.prog) throw new Error('no progress'); return SADO.S.prog; }) /* 進み具合は、画面側が読んだものを使う(同じ内容を2回読まない) */ : SADO.api(a, {}, true)).then(function (r) { if (rev === REV) { CACHE[ckey(a, {})] = r; if (a === 'getAdminAreas') { C.ad = r; C.adT = Date.now(); } if (a === 'getProgress') C.prog = r; } }, function () {}); }); }, Promise.resolve());
+    var rev = REV, idb = SADO.idb, me = SADO.S.user && SADO.S.user.loginId, put = function (a, r, v) { CACHE[ckey(a, {})] = r; if (v) VER_[a] = v; if (a === 'getAdminAreas') { C.ad = r; C.adT = Date.now(); } if (a === 'getProgress') C.prog = r; };
+    // 4種類を1回の通信で。端末に保存した版を送り、変わっていないものは「同じ」だけ返る(以前は4回の通信で、毎回すべて受け取っていた)
+    Promise.all(BUNDLE_.map(function (a) { return idb.get('kv', 'adm:' + a).then(function (x) { return x && x.loginId === me ? x : null; }, function () { return null; }); })).then(function (saved) {
+      return SADO.api('getAdminBundle', { items: BUNDLE_.map(function (a, i) { return { action: a, ifVer: saved[i] ? saved[i].ver : '' }; }) }, true).then(function (r) {
+        if (rev !== REV) return;
+        BUNDLE_.forEach(function (a, i) {
+          var x = r && r.results && r.results[a]; if (!x || x.error) return;
+          var d = x.same ? (saved[i] && saved[i].data) : x.data; if (d === undefined || d === null) return;
+          put(a, d, x.ver); if (!x.same) idb.set('kv', 'adm:' + a, { loginId: me, ver: x.ver, data: d });
+        });
+      });
+    }).then(null, function () {});
+    if (SADO.loadProg) SADO.loadProg().then(function () { if (rev === REV && SADO.S.prog) put('getProgress', SADO.S.prog); }); // 進み具合は、画面側が読んだものを使う(同じ内容を2回読まない)
   };
   // 読み込み中・処理中は、画面をグレーにして、くるくるを出す
   function busy(on) {
@@ -230,7 +251,7 @@
     if (inUse) { payload.targets = targets; payload.useStartDate = val('arStart'); payload.useEndDate = val('arEnd'); payload.autoEnd = $('#arAuto').checked; }
     var go1 = function (extra) {
       for (var k in extra) payload[k] = extra[k];
-      opt(function () { return api('saveAreaOps', payload); }, function (r) { return r && r.warning ? '保存しました。\n(注意) ' + r.warning : '保存しました。'; }, function () {
+      opt(function () { return api('saveAreaOps', payload); }, function (r) { if (payload.cancelStart) setTimeout(refreshAreas, 0); /* 前回の使用の日付・担当に戻るので、読み直して出す */ return r && r.warning ? (payload.cancelStart ? '開始を取り消しました。' : '保存しました。') + '\n(注意) ' + r.warning : (payload.cancelStart ? '開始を取り消しました。' : '保存しました。'); }, function () {
         patchById(C.ad.areas, 'areaId', id, function (a) {
           a.note = payload.note; a.inUse = a.storedInUse = !!payload.inUse; a.expired = false;
           if (payload.inUse) {
@@ -243,7 +264,11 @@
     };
     if (!inUse && C.arOn0) {
       var a = C.ad.areas.filter(function (x) { return x.areaId === id; })[0];
-      modal('使用を終了する', '<div class="note">「' + esc(a.areaName) + '」の使用を終了し、記録ドキュメントに完了日を書き込みます。</div><label style="display:block;margin-top:8px">完了した日 <input type="date" id="arDone" value="' + SADO.today() + '"></label>', '終了する', function () { go1({ endDate: val('arDone') }); }, 'primary');
+      modal('使用を終了する', '<div class="note">「' + esc(a.areaName) + '」の使用を終了し、記録ドキュメントに完了日を書き込みます。</div><label id="arDoneRow" style="display:block;margin-top:8px">完了した日 <input type="date" id="arDone" value="' + SADO.today() + '"></label>' +
+        '<label class="asg" style="display:block;margin-top:12px"><input type="checkbox" id="arCancel"> 開始をなかったことにする(間違えて使用を始めたとき)</label>' +
+        '<div class="note hidden" id="arCancelNote">今回の開始を取り消します。使用記録と記録用ドキュメントから今回の開始を消し、開始日・終了日・担当を前回の使用のときに戻します。最後に使った日は変わりません。訪問の記録は消えません。</div>',
+        '終了する', function () { if ($('#arCancel').checked) go1({ cancelStart: true }); else go1({ endDate: val('arDone') }); }, 'primary');
+      var cb = document.getElementById('arCancel'); cb.onchange = function () { document.getElementById('arDoneRow').classList.toggle('hidden', cb.checked); document.getElementById('arCancelNote').classList.toggle('hidden', !cb.checked); document.getElementById('mdOk').textContent = cb.checked ? '開始を取り消す' : '終了する'; };
     } else go1({});
   }
   function refreshAreas() { C.ad = null; var o = C.openArea; if (o) loadAreas(o); else go('areas'); }
@@ -355,7 +380,7 @@
     m = document.createElement('div'); m.id = 'modal'; m.innerHTML = '<div class="mb"><h3>' + esc(title) + '</h3>' + html + '<div class="fxact"><button class="btn" id="mdNo">キャンセル</button><button class="btn ' + (cls || 'danger') + '" id="mdOk">' + esc(okText) + '</button></div></div>';
     document.body.appendChild(m);
     document.getElementById('mdNo').onclick = function () { m.parentNode.removeChild(m); };
-    document.getElementById('mdOk').onclick = function () { m.parentNode.removeChild(m); ok(); };
+    document.getElementById('mdOk').onclick = function () { try { ok(); } finally { if (m.parentNode) m.parentNode.removeChild(m); } }; // 入力欄を読んでから閉じる(以前は先に閉じていたため、「完了した日」がいつも今日になっていた)
   }
   function bulkRun() {
     if (!B.id) { toast('対象を選んでください。'); return; }
@@ -691,7 +716,7 @@
     ]);
     h += sec('区域係・編集者の機能', [
       ['edit', '地図の編集モード', ul(['画面下の「編集」または管理の「地図で編集する」で入ります。画面の外枠が赤くなります。', '区域を選ぶと、2行目に「＋一軒家」「＋集合住宅」「複数選択」(区域係は「境界変更」も)が出ます。地図をタップして建物を置き、ピンをドラッグして位置を直します。', '<b>複数選択</b>: 建物をタップして選ぶか、「四角で選ぶ」をオンにして地図をなぞると、まとめて選べます。「削除」でまとめて削除し、「削除済みを戻す」で元に戻せます。', '<b>境界変更</b>(区域係): 区域の枠の角をドラッグして形を直します。枠の中に入った建物は、自動でその区域に移ります(' + esc(apt) + 'の仲間の区分は除く)。', '1行目の「＋親区域」「＋子区域」「＋' + esc(apt) + '区域」で、新しい区域を描いて追加できます(区域係)。', '最後に「保存して終了」を押します。「戻す」で1つずつ取り消せます。'])],
-      ['admAreas', '管理: 区域管理', ul(['区域の使用開始・終了、担当(会衆・グループ・個人)、使用開始日を設定します。', '期限(終了日、または開始日から動作設定の月数)が来た区域は、自動で使用が終わります。', '「使用中の区域のみ表示」で、一覧を絞れます。', '<b>並び替え</b>: 同じ行の右端の「並び替え」で、区域の順番を↑↓で入れ替えます。親区域の並び(区分ごと)と、「子区域 ›」で開く子区域の並びを変えられます。「番号順にそろえる」で、名前の番号順に戻せます。保存すると、区域メニュー・区域管理・報告の並びに反映されます。'])],
+      ['admAreas', '管理: 区域管理', ul(['区域の使用開始・終了、担当(会衆・グループ・個人)、使用開始日を設定します。', '間違えて使用を始めたときは、「使用中」をオフにして保存し、出てきた画面で「開始をなかったことにする」にチェックを入れます。使用記録と記録用ドキュメントから今回の開始が消え、開始日・終了日・担当が前回の使用のときに戻ります。', '期限(終了日、または開始日から動作設定の月数)が来た区域は、自動で使用が終わります。', '「使用中の区域のみ表示」で、一覧を絞れます。', '<b>並び替え</b>: 同じ行の右端の「並び替え」で、区域の順番を↑↓で入れ替えます。親区域の並び(区分ごと)と、「子区域 ›」で開く子区域の並びを変えられます。「番号順にそろえる」で、名前の番号順に戻せます。保存すると、区域メニュー・区域管理・報告の並びに反映されます。'])],
       ['admBulk', '管理: 一括クリア', ul(['年度の切り替えなどで、区域の訪問状況・メモ・手書きメモをまとめて消します(手書きメモは区域単位のときだけ選べます)。対象範囲(区分・親区域・区域)を選んで実行します。', '直前の1回は「元に戻す」で戻せます。'])],
       ['admReports', '管理: 報告一覧', ul(['奉仕者から届いた報告を読みます。対応したら削除してください。'])],
       ['admEdit', '管理: 区域編集(メニュー内で編集する)', ul(['区域の名前・区分・所属の変更、建物のまとめての移動、非表示・元に戻す・完全に削除ができます。', '完全に削除すると、中の建物・部屋・記録ごと消え、元に戻せません。迷ったら「非表示」にしてください。'])],
