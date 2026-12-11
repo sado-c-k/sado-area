@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v136'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v138'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -86,9 +86,9 @@
     return fetch(CFG.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (!j.ok) { var e = new Error(j.error === 'BUSY' ? '混み合っています。少し待ってから、もう一度お試しください。' : j.error); e.server = true; if (j.error === 'BUSY') e.busy = true; if (j.error === 'SESSION_EXPIRED') { e.expired = true; } throw e; }
+        if (!j.ok) { var e = new Error(j.error === 'BUSY' ? '混み合っています。少し待ってから、もう一度お試しください。' : j.error === 'BUSY_UNSURE' ? '混み合っていて、最後まで終わったか確かめられませんでした。画面を開き直して結果を確かめてから、必要ならもう一度お試しください。' : j.error); e.server = true; if (j.error === 'BUSY') e.busy = true; if (j.error === 'SESSION_EXPIRED') { e.expired = true; } throw e; } // BUSY_UNSURE: 処理の途中で混んだ(一部は書けたかもしれない)ので、自動ではやり直さない
         setOnline(true); if (!/^get/.test(action) && !QUIET[action] && SADO.adminInvalidate) SADO.adminInvalidate(); return j.data; // 書き込みのあとは、管理画面が覚えていた古いデータを捨てる
-      }, function (err) { var e = err instanceof Error ? err : new Error(String(err)); e.net = true; throw e; }); // 通信の失敗(電波がない・サーバーが混雑して答えを返せない など)。オフラインにするかは api() が決める
+      }, function (err) { var e = new Error('通信できませんでした(電波が弱いか、サーバーが混み合っています)。少し待ってから、もう一度お試しください。'); e.net = true; e.cause0 = String(err && err.message || err); throw e; }); // 通信の失敗(電波がない・サーバーが混雑して答えを返せない など)。オフラインにするかは api() が決める
   }
   SADO.api = api;
   function setOnline(v) {
