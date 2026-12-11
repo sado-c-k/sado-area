@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v138'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v139'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -648,7 +648,7 @@
       if (!d || d.same) { if (S.data[areaId]) S.data[areaId]._loaded = Date.now(); return; }
       if (S.merged && areaId === S.cur) return;
       if (S.sheetBid && draftCount()) return; // 入力途中のものがあるときは、そのままにしておく
-      d._loaded = Date.now(); S.data[areaId] = d; dataRev++; idb.set('area', areaId, d); applyQueue(areaId).then(function () { if (S.merged && S.kids && S.kids.indexOf(areaId) >= 0 && !S.edit && !(S.sheetBid && draftCount())) { selectParent(S.cur, true).then(function () { if (S.sheetBid) renderSheet(); }); return; } /* 地図は selectParent の中で描き直す */ if (S.cur === areaId && !S.edit) { drawBuildings(false); if (S.sheetBid) renderSheet(); } if (!$('#home').classList.contains('hidden')) renderHome(); });
+      d._loaded = Date.now(); S.data[areaId] = d; dataRev++; idb.set('area', areaId, d); applyQueue(areaId).then(function () { if (S.merged && S.kids && S.kids.indexOf(areaId) >= 0 && !S.edit && !(S.sheetBid && draftCount())) { mergeKids(S.cur, true); if (S.sheetBid) renderSheet(); return; } /* 変わった区域はもう読んだので、ほかの区域は読み直さずにまとめ直すだけ */ /* 地図は selectParent の中で描き直す */ if (S.cur === areaId && !S.edit) { drawBuildings(false); if (S.sheetBid) renderSheet(); } if (!$('#home').classList.contains('hidden')) renderHome(); });
     }, function () {});
   }
   function loadAreaData(areaId, force, lite) { // lite: 自動更新。サーバーの内容が手元と同じなら、中身を受け取らない
@@ -700,10 +700,44 @@
     var kids = mapAreas().filter(function (a) { return a.parentId === pid; });
     if (!kids.length) { toast('開ける小さな区域がありません。'); return Promise.resolve(); }
     var ml = null, r0 = dataRev; // 読み込み中の表示は、通信の表示(全画面のくるくる)だけにする。二重に出さない
-    return Promise.all(kids.map(function (k) { return loadAreaData(k.areaId, quiet, lite); })).then(function () {
+    return loadKids(pid, kids.map(function (k) { return k.areaId; }), quiet).then(function () {
       if (lite && quiet && dataRev === r0 && S.cur === pid && S.merged && S.data[pid] && S.data[pid].merged) return; // 自動更新で、どの小さな区域も変わっていなければ、まとめ直し・描き直しをしない
       mergeKids(pid, quiet);
     })['catch'](function (e) { toast(e.message, 5000); }).then(function () { if (ml) ml.classList.add('hidden'); });
+  }
+  // 大きな区域の中の小さな区域を読む。以前は小さな区域の数だけ getAreaData を同時に送っていた(6つなら6件) → getAreaDataMany でまとめて送る。
+  // 端末(メモリ・保存領域)にそろっていれば、待たずに出して、裏で1回だけまとめて確かめる(変わっていなければ「同じ」だけ返る)。
+  // 端末にない区域があるとき(初めて開く)は、サーバーから読み終わるのを待つ。4区域以上を読むときは2回に分けて同時に送る(1回で全部だと待ち時間が長くなるため。1人が同時に使う枠は最大2件)
+  // force: 手で更新・送信エラーのあとなど。端末にそろっていても、サーバーに確かめてから出す
+  var kidT = {};
+  function loadKids(pid, ids, force) {
+    var stale = function (id) { var d = S.data[id]; return !d || (!force && S.online && S.freshAfter && (d._loaded || 0) < S.freshAfter); }; // 一括クリアなどのあとは、それより前の古いデータを見せない
+    var fill = Promise.all(ids.map(function (id) { return S.data[id] ? null : idb.get('area', id).then(function (d) { if (d && !S.data[id]) { S.data[id] = d; dataRev++; } }, function () {}); }));
+    var finish = function () { return Promise.all(ids.map(function (id) { return applyQueue(id).then(function () { return loadGeo(id); }); })); };
+    return fill.then(function () {
+      var need = ids.filter(stale);
+      if (!force && !need.length) { kidCheck(pid, ids); return finish(); }
+      var p = (S.online || force) ? fetchKids(ids, need.length).then(function (errs) {
+        var bad = ids.filter(function (id) { return errs[id] && (need.indexOf(id) >= 0 || force); })[0]; if (bad) { var e = new Error(errs[bad]); e.server = true; throw e; }
+      }, function (e) { if (e && e.server) throw e; /* 電波がない: 端末にあるもので出す */ }) : Promise.resolve();
+      return p.then(function () {
+        if (ids.some(function (id) { return !S.data[id]; })) throw new Error('この区域は、まだ端末に保存されていません。電波のあるところで一度開いてください。');
+        kidT[pid] = Date.now(); return finish();
+      });
+    });
+  }
+  function fetchKids(ids, nFull) {
+    var parts = nFull >= 4 ? 2 : 1, size = Math.ceil(ids.length / parts), jobs = [], errs = {};
+    for (var i = 0; i < ids.length; i += size) jobs.push(loadMany(ids.slice(i, i + size)).then(function (e) { for (var k in e) errs[k] = e[k]; }));
+    return Promise.all(jobs).then(function () { return errs; });
+  }
+  // 開いたあと、裏でまとめて確かめる(30秒以内に確かめた大きな区域は、もう一度は確かめない)。変わっていたら描き直す
+  function kidCheck(pid, ids) {
+    if (!S.online || !S.token || (kidT[pid] && Date.now() - kidT[pid] < 30000)) return; kidT[pid] = Date.now(); var r0 = dataRev;
+    loadMany(ids).then(function () {
+      if (dataRev === r0 || S.cur !== pid || !S.merged || S.edit || (S.sheetBid && draftCount())) return; // 入力途中のものがあるときは、そのままにしておく
+      mergeKids(pid, true); if (S.sheetBid) renderSheet();
+    }, function () {});
   }
   // 小さな区域のデータ(読み込み済み)を、大きな区域1つ分にまとめて地図に描く。quiet: 自動更新など(選び直し・画面の移動・案内をしない)
   function mergeKids(pid, quiet) {
@@ -1417,12 +1451,14 @@
   }
   function bindHomeQ() { var i = $('#homeQ'); if (i) i.oninput = function () { S.homeQ = i.value; $('#homeList').innerHTML = parentRows(S.homeCat, S.homeQ); }; }
   // ---------- 区域ごとの進み具合(旧GASの区域メニューと同じ: グラフ・％・訪問済み部屋数) ----------
-  function loadProg(force) {
+  var progP = null;
+  function loadProg(force) { // 読み込み中・読んだばかりのときは、その読み込みが終わるのを待つ(管理メニューの先読みも、これを使う)
     if (!S.token || !S.online) return Promise.resolve();
-    if (!force && S.progAt && Date.now() - S.progAt < 20000) return Promise.resolve();
+    if (!force && S.progAt && Date.now() - S.progAt < 20000) return progP || Promise.resolve();
     S.progAt = Date.now();
-    return api('getProgress').then(function (p) { var same = JSON.stringify(p) === JSON.stringify(S.prog); S.prog = p; if (!same && !$('#home').classList.contains('hidden')) renderHome(); }, function () {});
+    return progP = api('getProgress').then(function (p) { var same = JSON.stringify(p) === JSON.stringify(S.prog); S.prog = p; if (!same && !$('#home').classList.contains('hidden')) renderHome(); }, function () {});
   }
+  SADO.loadProg = loadProg;
   function progOf(a) {
     var P = S.prog || {}, ids = a.isParent ? S.areas.filter(function (x) { return x.parentId === a.areaId; }).map(function (x) { return x.areaId; }) : [a.areaId], o = { total: 0, visited: 0, done: 0, c: {}, buildings: 0, doneBuildings: 0 }, any = false;
     ids.forEach(function (id) { var p = P[id]; if (!p) return; any = true; o.total += p.total; o.visited += p.visited; o.done += p.done || 0; o.buildings += p.buildings; o.doneBuildings += p.doneBuildings; for (var k in p.c) o.c[k] = (o.c[k] || 0) + p.c[k]; });
@@ -1850,16 +1886,17 @@
     return loadAreaData(S.cur, true, lite).then(function () { if (lite && dataRev === r0) return; drawBuildings(false); renderSheet(); });
   };
   // いくつかの区域を、1回の通信でまとめて読み直す。手元と同じ区域は中身を受け取らない
-  function loadMany(ids) {
-    ids = ids.filter(function (id) { return !!id; }); if (!ids.length) return Promise.resolve();
+  function loadMany(ids) { // 区域ごとのエラー { 区域ID: 文 } を返す
+    ids = ids.filter(function (id) { return !!id; }); if (!ids.length) return Promise.resolve({});
+    if (ids.length > 40) return loadMany(ids.slice(0, 40)).then(function (e1) { return loadMany(ids.slice(40)).then(function (e2) { for (var k in e2) e1[k] = e2[k]; return e1; }); }); // サーバーは1回40区域まで
     return api('getAreaDataMany', { items: ids.map(function (id) { var c = S.data[id]; return { areaId: id, ifVer: c && c.ver && !c.merged ? c.ver : '' }; }) }, true).then(function (r) {
-      var jobs = [];
+      var jobs = [], errs = {};
       ids.forEach(function (id) {
-        var d = r && r.results && r.results[id]; if (!d || d.error) return;
+        var d = r && r.results && r.results[id]; if (d && d.error) errs[id] = d.error; if (!d || d.error) return;
         if (d.same) { if (S.data[id]) S.data[id]._loaded = Date.now(); return; }
         d._loaded = Date.now(); S.data[id] = d; dataRev++; idb.set('area', id, d); jobs.push(applyQueue(id));
       });
-      return Promise.all(jobs);
+      return Promise.all(jobs).then(function () { return errs; });
     });
   }
   boot();

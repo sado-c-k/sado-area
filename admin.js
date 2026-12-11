@@ -38,8 +38,10 @@
     return new Promise(function (res, rej) { f.then(function (r) { if (my === C.seq) res(clone(r)); }, function (e) { if (my === C.seq) rej(e); }); });
   }
   var PRE_ = ['getAdminAreas', 'getProgress', 'getUsers', 'getReports', 'getSettings'];
+  var preAt = 0;
   SADO.prefetchAdmin = function () { // 管理メニューのデータを、先に取っておく(開いたときに、待たずに出る)
-    var rev = REV; PRE_.reduce(function (pr, a) { return pr.then(function () { return SADO.api(a, {}, true).then(function (r) { if (rev === REV) { CACHE[ckey(a, {})] = r; if (a === 'getAdminAreas') { C.ad = r; C.adT = Date.now(); } if (a === 'getProgress') C.prog = r; } }, function () {}); }); }, Promise.resolve());
+    if (preAt && Date.now() - preAt < 60000) return; preAt = Date.now(); // 起動のときに2か所から呼ばれても、1回だけ読む(以前は同じ5つを2回ずつ読んでいた)
+    var rev = REV; PRE_.reduce(function (pr, a) { return pr.then(function () { return (a === 'getProgress' && SADO.loadProg ? SADO.loadProg().then(function () { if (!SADO.S.prog) throw new Error('no progress'); return SADO.S.prog; }) /* 進み具合は、画面側が読んだものを使う(同じ内容を2回読まない) */ : SADO.api(a, {}, true)).then(function (r) { if (rev === REV) { CACHE[ckey(a, {})] = r; if (a === 'getAdminAreas') { C.ad = r; C.adT = Date.now(); } if (a === 'getProgress') C.prog = r; } }, function () {}); }); }, Promise.resolve());
   };
   // 読み込み中・処理中は、画面をグレーにして、くるくるを出す
   function busy(on) {
