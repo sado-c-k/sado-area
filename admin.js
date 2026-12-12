@@ -21,7 +21,8 @@
   function invalidate() { CACHE = {}; REV++; }
   SADO.adminInvalidate = invalidate;
   function typing() { var e = document.activeElement, b = $('#adBody'); return !!(e && b && b.contains(e) && /INPUT|TEXTAREA|SELECT/.test(e.tagName)); }
-  function api(a, p) {
+  function api(a, p) { return SADO.bg ? SADO.bg(api0(a, p)) : api0(a, p); } // 通信のあいだ、右上に「処理中…」
+  function api0(a, p) {
     var my = C.seq;
     if (a.indexOf('get') !== 0) {
       invalidate();
@@ -31,6 +32,7 @@
     }
     var key = ckey(a, p), hit = CACHE[key], rev = REV;
     var f = fetchGet(a, p, hit).then(function (r) { if (rev === REV) CACHE[key] = r; return r; });
+    if (hit !== undefined && SADO.bg) SADO.bg(f); // すでに出した中身を裏で取り直しているあいだも「処理中…」
     if (hit !== undefined) { // すでに持っているものは、すぐ出す。裏で取り直して、変わっていたら描き直す
       f.then(function (r) { if (rev === REV && my === C.seq && JSON.stringify(r) !== JSON.stringify(hit) && !typing() && !document.getElementById('modal')) go(tab); }, function () {});
       return new Promise(function (res) { res(clone(hit)); }).then(function (r) { if (my !== C.seq) return new Promise(function () {}); return r; });
@@ -65,12 +67,17 @@
     if (SADO.loadProg) SADO.loadProg().then(function () { if (rev === REV && SADO.S.prog) put('getProgress', SADO.S.prog); }); // 進み具合は、画面側が読んだものを使う(同じ内容を2回読まない)
   };
   // 読み込み中・処理中は、画面をグレーにして、くるくるを出す
-  function busy(on) {
+  // 処理のあいだ、その画面を操作できないようにする覆い。0.25秒より長くかかるときは、くるくる(ロゴ)と「処理中…」を出す(タブの切り替えはできる)
+  function busy(on, label) {
     var m = document.getElementById('adMask'), a = $('#admin'), b = $('#adBody');
-    if (!on) { if (m && m.parentNode) m.parentNode.removeChild(m); return; }
-    if (m || !a || !b) return;
+    if (!on) { if (m && m.parentNode) { clearTimeout(m._t); m.parentNode.removeChild(m); } return; }
+    if (m) { var nt = m.querySelector('.note'); if (nt && label) nt.textContent = label; return; }
+    if (!a || !b) return;
     var gl = document.getElementById('loading'); if (gl) gl.classList.add('hidden');
-    m = document.createElement('div'); m.id = 'adMask'; // くるくるは出さない(押し間違いを防ぐための、見えない覆いだけ)
+    m = document.createElement('div'); m.id = 'adMask';
+    m.innerHTML = '<div class="loadbox"><div class="spin"></div><div class="note">' + esc(label || '読み込み中…') + '</div></div>';
+    if (SADO.applyLogo) SADO.applyLogo(m.querySelector('.spin'));
+    m._t = setTimeout(function () { m.classList.add('show'); }, 250);
     m.style.top = Math.max(0, b.getBoundingClientRect().top) + 'px'; a.appendChild(m);
   }
   function body(h) { var b = $('#adBody'); if (b) b.innerHTML = h; busy(false); }
@@ -119,11 +126,12 @@
       if (!doc.set) dh = '<div class="note"><b>まだ指定していません。</b>記録を書く Google ドキュメントの URL を貼って「指定する」を押します(このアプリを動かしているアカウントが編集できるドキュメントにしてください)。</div>' + setRow('指定する');
       else {
         dh = '<div class="bcr"><span>ドキュメント</span><b id="docTitle"><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">(名前を確かめています…)</a></b></div>' + (doc.blocks >= 0 ? '<div class="bcr"><span>区域の行</span><b>' + (doc.blocks ? doc.blocks + '組(前回の記入のとき)' : 'まだありません(記入するとき、番号順の表を作ります)') + '</b></div>' : '') +
+          '<div class="row" style="margin-top:8px"><label style="margin:0;white-space:nowrap">担当が「会衆」のときに書く名前</label><input id="docKaishu" value="' + esc(d.kaishu || '') + '" placeholder="(空なら「会衆」)" maxlength="20" style="flex:1;min-width:120px"><button class="btn small" data-act="ad:docKaishu">保存</button></div>' +
           '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="ad:docSync" id="docSyncBtn">ドキュメントに記入する</button><span class="note" style="margin:0">' + esc(d.cur) + '年度で、まだ書いていない記録: <b>' + (cur ? d.pending : d.curPending) + '件</b></span></div>' +
           '<details style="margin-top:10px"><summary>新しい奉仕年度になったとき</summary><div class="note">9月に新しい奉仕年度になったら「' + esc(d.cur) + '年度の記録用紙を作る」を押します。今の記録用紙を同じフォルダ(アプリを動かしている Google アカウントのドライブ)にコピーして、名前・日付の記入を消し、奉仕年度と「前回完了した日付」を入れて、記録用に指定し直します。自分で用意したドキュメントを指定し直すこともできます。</div>' +
           '<button class="btn small" data-act="ad:newRecDoc">' + esc(d.cur) + '年度の記録用紙を作る</button>' + setRow('指定し直す') + '</details>';
         // ドキュメントを開くのは時間がかかるので、表を出したあとで名前を確かめる
-        SADO.api('getDocInfo', {}, true).then(function (inf) {
+        (SADO.bg || function (x) { return x; })(SADO.api('getDocInfo', {}, true)).then(function (inf) {
           var e = document.getElementById('docTitle'); if (!e || my !== C.seq) return;
           if (!inf.ok) { e.parentNode.outerHTML = '<div class="note" style="color:var(--danger)">' + esc(inf.error || '開けません') + '</div>'; return; }
           e.innerHTML = '<a href="' + esc(inf.url) + '" target="_blank" rel="noopener">' + esc(inf.title) + '</a>';
@@ -189,7 +197,7 @@
   function soNat() { var by = {}; C.ad.areas.forEach(function (a) { by[a.areaId] = a; }); var l = soList(SO.pid); l.sort(function (x, y) { return String(by[x].areaName).localeCompare(String(by[y].areaName), 'ja', { numeric: true }); }); SO.dirty[soKey(SO.pid)] = true; SO.flash = ''; soDraw(); }
   function soSave() {
     var groups = Object.keys(SO.dirty).map(function (k) { return SO.lists[k]; }); if (!groups.length) return;
-    busy(true);
+    busy(true, '保存中…');
     api('saveAreaOrder', { groups: groups }).then(function () {
       var pos = {}; groups.forEach(function (g) { g.forEach(function (id, i) { pos[id] = i + 1; }); });
       C.ad.areas.forEach(function (a) { if (pos[a.areaId] !== undefined) a.sortOrder = pos[a.areaId]; });
@@ -599,7 +607,6 @@
         stRow('地図の最初の表示', '全区域: すべての区域が画面に入る位置と縮尺で始まります。<br>指定する: 下の緯度・経度・拡大率で始まります(例: 緯度38.05、経度138.38、拡大率10)。', stSeg('mapInitMode', [['all', '全区域が入る位置'], ['custom', '指定する']]) +
           '<div class="row" style="margin-top:8px"><label for="st-mapLat">緯度　</label><input style="width:110px" id="st-mapLat" inputmode="decimal" value="' + esc(s.mapLat) + '"></div><div class="row" style="margin-top:6px"><label for="st-mapLng">経度　</label><input style="width:110px" id="st-mapLng" inputmode="decimal" value="' + esc(s.mapLng) + '"></div><div class="row" style="margin-top:6px"><label for="st-mapZoom">拡大率　</label><input style="width:110px" id="st-mapZoom" inputmode="numeric" value="' + esc(s.mapZoom) + '"></div>') +
         stRow('デフォルトの入力スタイル', '建物の詳細で、訪問状況を選ぶ形です。各端末の「表示設定」で、端末ごとに変えることもできます。', stSeg('inputTheme', [['3', 'ボタン一覧'], ['2', 'ボタン'], ['1', 'プルダウン']])) +
-        stRow('デフォルトの一軒家の入力スタイル', '一軒家など部屋情報のない建物を、地図でタップしたときの動きです。各自が設定メニューで、好みに変えられます。', stSeg('houseTapMode', [['direct', 'タップで記録(長押しで詳細)'], ['sheet', '詳細ウィンドウを開く']])) +
         stRow('区域メニューの進捗表示', '', stSeg('areaProgressView', [['graph', 'グラフ'], ['chips', '文字']])) +
         stRow('マップ上で進捗を表示', 'ピン(シンプル): 未訪問・途中・完了でピンを色分けします。<br>サークル: 輪の色が部屋の状況の割合、中央の数字が残りの部屋の数です。<br>オフ: 色分けしません。', stSeg('mapProgressMode', [['simple', 'ピン(シンプル)'], ['circle', 'サークル'], ['off', 'オフ']])) +
         stRow('訪問状況の選択肢', '建物の詳細・地図の丸をタップしたときの切り替え・地図の丸の色・右下の凡例・進捗表示など、アプリ全体の「訪問状況」に反映されます。上から順に表示・切り替わります。「訪問した扱い」と「完了扱い」で、進み具合の数え方が変わります。「未訪問」は消せません。', '<div id="vsBox"></div><div class="row"><button type="button" class="btn small" data-act="ad:vsAdd">選択肢を追加</button><button type="button" class="btn small" data-act="ad:vsReset">標準に戻す</button></div>') +
@@ -636,7 +643,7 @@
     var vals = {}, ids = ['appTitle', 'mapTileSource', 'mapTileUrl', 'mapTileAttribution', 'mapLat', 'mapLng', 'mapZoom', 'autoEndMonths', 'fiscalStartMonth', 'logDocId', 'downloadFolderId', 'pinDoneThreshold', 'autoRefreshIntervalSec', 'veilOpacity', 'roleNameAdmin', 'roleNameMaintainer', 'roleNameEditorPlus', 'roleNameEditor', 'frameColorUse', 'frameFillUse'];
     ids.forEach(function (k) { vals[k] = val('st-' + k); });
     vals.logoImage = ST.logoImage || '';
-    ['logoMode', 'mapInitMode', 'inputTheme', 'houseTapMode', 'areaProgressView', 'mapProgressMode', 'statusSaveMode'].forEach(function (k) { vals[k] = String(ST[k]); });
+    ['logoMode', 'mapInitMode', 'inputTheme', 'areaProgressView', 'mapProgressMode', 'statusSaveMode'].forEach(function (k) { vals[k] = String(ST[k]); });
     ['pinRejectCautionDone', 'autoRefreshEnabled', 'onboardingHelpEnabled', 'showRejectMemo', 'showCautionMemo', 'mapRotationEnabled', 'menuTitleEnabled', 'pinShadowEnabled', 'analysisEnabled'].forEach(function (k) { var e = document.getElementById('sw-' + k); vals[k] = e && e.checked ? 'true' : 'false'; });
     vals.visitStatusList = JSON.stringify(VS.map(function (x) { return { id: x.id, label: x.label, visited: !!x.visited, done: !!x.done, color: x.color }; }));
     toast('保存しました。');
@@ -760,7 +767,7 @@
       raw.forEach(function (r) { var b = String(r.buildingId || '').trim(), a = String(r.areaId || '').trim(); if (!b || !a) return; if (!by[a]) { by[a] = []; order.push(a); } by[a].push(b); total++; });
       if (!total) { msg.textContent = '必要な列(buildingId, areaId)と、データの行がありません。'; return; }
       var jobs = []; order.forEach(function (a) { for (var i = 0; i < by[a].length; i += 500) jobs.push({ areaId: a, ids: by[a].slice(i, i + 500) }); });
-      var done = 0, moved = 0, k = 0; busy(true);
+      var done = 0, moved = 0, k = 0; busy(true, '処理中…');
       (function next() {
         if (k >= jobs.length) { busy(false); C.ad = null; C.prog = null; msg.textContent = '完了: ' + order.length + '区域、' + total + '件を指定し、' + moved + '件を移しました(すでにその区域にあるものは数えません)。'; toast('建物の区域を取り込みました。'); return; }
         var j = jobs[k++]; msg.textContent = (done) + ' / ' + total + ' 件…';
@@ -777,7 +784,7 @@
       var rows = raw.map(function (r) { var o = {}; Object.keys(TREE_COLS).forEach(function (k) { TREE_COLS[k].forEach(function (c) { if (o[k] === undefined && r[c] !== undefined) o[k] = r[c]; }); }); return o; });
       var miss = Object.keys(TREE_COLS).filter(function (k) { return rows[0][k] === undefined; });
       if (miss.length) { msg.textContent = '必要な列がありません: ' + miss.map(function (k) { return TREE_COLS[k].join(' または '); }).join(' / '); return; }
-      msg.textContent = rows.length + '件を取り込み中…'; busy(true);
+      msg.textContent = rows.length + '件を取り込み中…'; busy(true, '取り込み中…');
       api('importAreaTree', { rows: rows }).then(function (r) { busy(false); C.ad = null; C.prog = null; msg.textContent = '完了: 大きな区域 ' + r.parents + '件、小さな区域 ' + r.children + '件(新しく作成 ' + r.added + '件、更新 ' + r.updated + '件)'; toast('区域の表を取り込みました。'); }, function (e) { busy(false); msg.textContent = '取り込めませんでした:\n' + e.message; msg.style.whiteSpace = 'pre-line'; });
     };
     rd.readAsText(f, 'utf-8');
@@ -811,7 +818,7 @@
     if (ix && dv) { ix.classList.remove('hidden'); dv.classList.add('hidden'); drawAreaList(); } else go('areas');
   }
   function patchById(list, key, id, f) { for (var i = 0; i < list.length; i++) if (String(list[i][key]) === String(id)) { f(list[i]); return list[i]; } }
-  function after(p, msg, reload) { busy(true); p.then(function (r) { if (msg) toast(typeof msg === 'function' ? msg(r) : msg); if (reload) reload(); else busy(false); }, fail); }
+  function after(p, msg, reload) { busy(true, '処理中…'); p.then(function (r) { if (msg) toast(typeof msg === 'function' ? msg(r) : msg); if (reload) reload(); else busy(false); }, fail); }
   SADO.onAdminClick = function (act, t, v) {
     if (act.indexOf('ad:') !== 0) return;
     var a = act.slice(3), on = t.getAttribute('data-on'), f;
@@ -850,12 +857,13 @@
       case 'docSet': var du = (val('docUrl') || '').trim(), dm = du.match(/\/d\/([A-Za-z0-9_-]{20,})/), did = dm ? dm[1] : du;
         if (!/^[A-Za-z0-9_-]{20,}$/.test(did)) { toast('Google ドキュメントの URL を貼ってください。'); break; }
         after(api('saveSettings', { values: { logDocId: did } }), '記録用ドキュメントを指定しました。', loadRecord); break;
+      case 'docKaishu': after(api('saveSettings', { values: { docKaishuName: val('docKaishu') } }), '会衆のときに書く名前を保存しました。', loadRecord); break;
       case 'newRecDoc': modal('新しい奉仕年度の記録用紙を作る', '<div class="note">今の記録用紙を、同じフォルダにコピーして作ります(アプリを動かしている Google アカウントのドライブ)。<br>・名前と日付の記入を消します(4回を超えて足した2組目の行も消します)<br>・奉仕年度を書き換えます<br>・「前回完了した日付」に、各区域が前の奉仕年度までに最後に完了した日を入れます(アプリの記録と、今の用紙の記入のうち新しいほう)<br>・できた用紙を記録用に指定し直します(今の用紙はそのまま残ります)<br><br><b>9月に新しい奉仕年度になってから押してください。</b>今の記録用紙がすでにこの奉仕年度のものなら、押さないでください。数分かかることがあります。</div>', '作る', function () {
           after(api('createRecordDoc'), function (r) { return '「' + r.title + '」を作りました(フォルダ: ' + r.folder + ')。記入を消した欄 ' + r.cleared + '・前回完了した日付 ' + r.last + '区域。'; }, loadRecord); }, 'primary'); break;
       case 'recDel': (function () {
           var until = (document.getElementById('recUntil') || {}).value, sk = !!(document.getElementById('recSkip') || {}).checked;
           if (!until) { toast('日付を指定してください。'); return; }
-          busy(true); api('deleteRecords', { until: until, skip: sk, dry: true }).then(function (n) {
+          busy(true, '数えています…'); api('deleteRecords', { until: until, skip: sk, dry: true }).then(function (n) {
             busy(false);
             if (!n.count) { toast('消せる記録はありません' + (n.kept ? '(区域ごとに一番新しい記録 ' + n.kept + '件は残します)' : '') + '。'); return; }
             modal('記録シートから消す', '<div class="note">完了した日が ' + esc(until.replace(/-/g, '/')) + ' までの記録 <b>' + n.count + '件</b>を、記録シート(使用記録)から消します' + (n.skip ? '(そのうち「対象外」' + n.skip + '件)' : '') + '。<br>期間: ' + esc(String(n.from).replace(/-/g, '/')) + ' 〜 ' + esc(String(n.to).replace(/-/g, '/')) + (n.kept ? '<br>区域ごとに一番新しい記録 ' + n.kept + '件は残します。' : '') + '<br>ドキュメントの記入は消えません。消した記録は元に戻せません。</div>', '消す', function () {

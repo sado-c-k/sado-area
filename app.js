@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v146'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v147'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -156,7 +156,7 @@
     return '<div class="mhuser"><b>' + esc(u.displayName || '') + '</b>' + (g ? '<span class="mhsl"> / </span><span>' + esc(g) + '</span>' : '') + '</div>';
   }
   SADO.userBox = userInline; SADO.userInline = userInline;
-  function houseMode() { var h = getPrefs().houseTap; return h === 'sheet' || h === 'direct' ? h : cfg('houseTapMode', 'direct'); }
+  function houseMode() { return 'sheet'; } // 一軒家も「ウィンドウで選ぶ」に固定(設定項目はなくした)
 
   // iPhone・iPad の Safari は、ページの拡大禁止の指定を無視して、2本指で画面全体を拡大・縮小してしまう。
   // その合図(gesturestart など)を止めて、UIが拡大されないようにする(地図の拡大・回転は、別のタッチ操作で処理しているので影響しない)
@@ -1262,6 +1262,9 @@
       return idb.del('queue', old.key).then(function () { return idb.add('queue', m); });
     }).then(function () { return countPending(); }).then(function () { clearTimeout(flushT); flushT = setTimeout(flush, 3000); });
   }
+  // 管理メニューの処理中(ほかの操作は続けられる): 右上の「同期済み」のところに「処理中…」を出す
+  var bgN = 0;
+  SADO.bg = function (p) { bgN++; updateBadge(); var done = function () { bgN = Math.max(0, bgN - 1); updateBadge(); }; p.then(done, done); return p; };
   function countPending() { return idb.all('queue').then(function (a) { S.pending = a.length; updateBadge(); return a.length; }); }
   function updateBadge() {
     var b = $('#syncBadge'); if (!b) return;
@@ -1269,6 +1272,7 @@
     var hb = $('#homeBadge'); if (hb) hb.textContent = ''; 
     if (S.pending > 0) { b.textContent = (S.online ? '送信待ち ' : '未送信 ') + S.pending + '件'; b.classList.add('pend'); }
     else if (!S.online) { b.textContent = 'オフライン'; b.classList.add('off'); }
+    else if (bgN > 0) { b.textContent = '処理中…'; b.classList.add('work'); }
     else b.textContent = '同期済み';
     if (hb) hb.textContent = b.textContent;
     if (S.online && S.pending === 0 && !b.classList.length) b.className = '';
@@ -1662,14 +1666,12 @@
       renderReport(el);
     } else if (t === 'prefs') {
       var p = getPrefs(), FS = ['小', '標準', '大', '特大', '超特大', '最大'], fv = String(p.font) === '1' ? '2' : String(p.font || '3'), seg = function (act, cur, list) { return '<div class="segrow">' + list.map(function (x) { return '<button class="' + (String(cur) === x[0] ? 'on' : '') + '" data-act="' + act + '" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>'; };
-      var hm = p.houseTap === 'sheet' || p.houseTap === 'direct' ? p.houseTap : cfg('houseTapMode', 'direct');
       el.innerHTML = '<div class="card"><h3>表示設定</h3>' +
         '<div class="setrow namerow"><div class="grow"><div class="tt">名前</div><div>' + esc(S.user ? S.user.displayName : '') + '<span class="note">' + esc(roleLabel()) + (S.user && S.user.groupName ? '・' + esc(S.user.groupName) : '') + '</span></div></div><button class="btn danger small" data-act="logout">ログアウト</button></div>' +
         '<div class="setrow"><div class="tt">表示サイズ<span class="cntb">' + FS[+fv - 2] + '</span></div><div class="fsr">' + [2, 3, 4, 5, 6, 7].map(function (n) { return '<button class="' + (fv === String(n) ? 'on' : '') + '" data-act="prefFont" data-v="' + n + '"><span style="font-size:' + (8 + n * 2) + 'px">あ</span></button>'; }).join('') + '</div></div>' +
         '<div class="setrow"><div class="tt">画面モード</div>' + seg('prefTheme', p.theme || 'auto', [['light', 'ライト'], ['dark', 'ダーク'], ['auto', '端末に<wbr>合わせる']]) + '</div>' +
         '<div class="setrow"><div class="tt">テーマ</div>' + seg('prefUi', p.ui === '3' ? '3' : '1', [['1', 'テーマ1'], ['3', 'テーマ3']]) + '</div>' +
         '<div class="setrow"><div class="tt">入力スタイル</div>' + seg('prefInput', inputTheme(), [['3', 'ボタン一覧'], ['2', 'ボタン'], ['1', 'プルダウン']]) + '</div>' +
-        '<div class="setrow"><div class="tt">一軒家の入力スタイル</div>' + seg('prefHouse', hm, [['direct', 'タップで記録'], ['sheet', 'ウィンドウで選ぶ']]) + '</div>' +
         '<div class="setrow"><div class="tt">地図に表示する区域</div>' + seg('prefMine', p.onlyMine === '1' ? '1' : '0', [['0', 'すべての区域'], ['1', '担当の区域だけ']]) + '</div>' +
         '<div class="note" style="margin-top:6px">この設定は、アカウントごとに保存されます。最初は区域係が決めた設定になっています。</div></div>' +
         '<div class="card"><h3>利用ガイド</h3><div class="note">使い方と、困ったときの対処をまとめています。' + esc(roleName(S.user && S.user.role)) + 'に関係する項目だけが出ます。</div><div class="row" style="margin-top:8px"><button class="btn primary" data-act="helpOpen">利用ガイドを開く</button></div></div>' +

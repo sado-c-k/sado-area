@@ -930,3 +930,10 @@ html[data-font="1"],html[data-font="2"]{--bk:.96}html[data-font="3"]{--bk:1}html
 .ro-n{min-width:1.6em;text-align:right;color:var(--text-2);font-size:.85em}
 .ro-nm{-webkit-flex:1;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ro-row .btn{min-width:calc(40px * var(--bk));padding-left:0;padding-right:0}
+
+/* 管理メニューの処理中の表示 */
+#syncBadge.work{background:var(--primary-soft);color:var(--primary)}
+#syncBadge.work::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:5px;vertical-align:-1px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;-webkit-animation:spin .8s linear infinite;animation:spin .8s linear infinite;box-sizing:border-box}
+#adMask .loadbox{display:none!important}
+#adMask.show{background:rgba(0,0,0,.06)}
+#adMask.show .loadbox{display:-webkit-flex!important;display:flex!important;background:var(--bg);border-radius:16px;padding:20px 28px!important;box-shadow:0 4px 18px rgba(0,0,0,.25)}
