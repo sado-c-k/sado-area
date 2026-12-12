@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v147'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v148'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -1697,6 +1697,7 @@
     b.innerHTML = '<div class="note">読み込み中…</div>';
     loadGuideJs().then(function () { b.innerHTML = SADO.guideHtml(SADO.guideInfo()); }, function (e) { b.innerHTML = '<div class="note">' + esc(e.message) + '</div>'; });
   }
+  SADO.b64Blob = function (b64, mime) { return b64Blob(b64, mime); };
   function b64Blob(b64, mime) { var bin = atob(b64), n = bin.length, u = new Uint8Array(n); for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); }
   SADO.saveBlob = function (blob, name) {
     if (navigator.msSaveBlob) { navigator.msSaveBlob(blob, name); return; }

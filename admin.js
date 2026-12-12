@@ -127,7 +127,7 @@
       else {
         dh = '<div class="bcr"><span>ドキュメント</span><b id="docTitle"><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">(名前を確かめています…)</a></b></div>' + (doc.blocks >= 0 ? '<div class="bcr"><span>区域の行</span><b>' + (doc.blocks ? doc.blocks + '組(前回の記入のとき)' : 'まだありません(記入するとき、番号順の表を作ります)') + '</b></div>' : '') +
           '<div class="row" style="margin-top:8px"><label style="margin:0;white-space:nowrap">担当が「会衆」のときに書く名前</label><input id="docKaishu" value="' + esc(d.kaishu || '') + '" placeholder="(空なら「会衆」)" maxlength="20" style="flex:1;min-width:120px"><button class="btn small" data-act="ad:docKaishu">保存</button></div>' +
-          '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="ad:docSync" id="docSyncBtn">ドキュメントに記入する</button><span class="note" style="margin:0">' + esc(d.cur) + '年度で、まだ書いていない記録: <b>' + (cur ? d.pending : d.curPending) + '件</b></span></div>' +
+          '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="ad:docSync" id="docSyncBtn">ドキュメントに記入する</button><button class="btn" data-act="ad:docPdf">PDFでダウンロード</button><span class="note" style="margin:0">' + esc(d.cur) + '年度で、まだ書いていない記録: <b>' + (cur ? d.pending : d.curPending) + '件</b></span></div>' +
           '<details style="margin-top:10px"><summary>新しい奉仕年度になったとき</summary><div class="note">9月に新しい奉仕年度になったら「' + esc(d.cur) + '年度の記録用紙を作る」を押します。今の記録用紙を同じフォルダ(アプリを動かしている Google アカウントのドライブ)にコピーして、名前・日付の記入を消し、奉仕年度と「前回完了した日付」を入れて、記録用に指定し直します。自分で用意したドキュメントを指定し直すこともできます。</div>' +
           '<button class="btn small" data-act="ad:newRecDoc">' + esc(d.cur) + '年度の記録用紙を作る</button>' + setRow('指定し直す') + '</details>';
         // ドキュメントを開くのは時間がかかるので、表を出したあとで名前を確かめる
@@ -857,6 +857,8 @@
       case 'docSet': var du = (val('docUrl') || '').trim(), dm = du.match(/\/d\/([A-Za-z0-9_-]{20,})/), did = dm ? dm[1] : du;
         if (!/^[A-Za-z0-9_-]{20,}$/.test(did)) { toast('Google ドキュメントの URL を貼ってください。'); break; }
         after(api('saveSettings', { values: { logDocId: did } }), '記録用ドキュメントを指定しました。', loadRecord); break;
+      case 'docPdf': // 記録用ドキュメントを PDF にしてダウンロード(大きい用紙は少し時間がかかる)
+        busy(true, 'PDF を作っています…'); SADO.bg(SADO.api('exportRecordPdf', {}, true)).then(function (r) { busy(false); SADO.saveBlob(SADO.b64Blob(r.base64, r.mime), r.name); toast('「' + r.name + '」をダウンロードしました(' + Math.max(1, Math.round(r.size / 1024)) + 'KB)。'); }, fail); break;
       case 'docKaishu': after(api('saveSettings', { values: { docKaishuName: val('docKaishu') } }), '会衆のときに書く名前を保存しました。', loadRecord); break;
       case 'newRecDoc': modal('新しい奉仕年度の記録用紙を作る', '<div class="note">今の記録用紙を、同じフォルダにコピーして作ります(アプリを動かしている Google アカウントのドライブ)。<br>・名前と日付の記入を消します(4回を超えて足した2組目の行も消します)<br>・奉仕年度を書き換えます<br>・「前回完了した日付」に、各区域が前の奉仕年度までに最後に完了した日を入れます(アプリの記録と、今の用紙の記入のうち新しいほう)<br>・できた用紙を記録用に指定し直します(今の用紙はそのまま残ります)<br><br><b>9月に新しい奉仕年度になってから押してください。</b>今の記録用紙がすでにこの奉仕年度のものなら、押さないでください。数分かかることがあります。</div>', '作る', function () {
           after(api('createRecordDoc'), function (r) { return '「' + r.title + '」を作りました(フォルダ: ' + r.folder + ')。記入を消した欄 ' + r.cleared + '・前回完了した日付 ' + r.last + '区域。'; }, loadRecord); }, 'primary'); break;
