@@ -113,14 +113,15 @@
       if (my !== C.seq) return; busy(false);
       var doc = d.doc || {}, rows = d.rows || [], cur = d.year === d.cur;
       var setRow = function (lbl) { return '<div class="row" style="margin-top:8px"><input id="docUrl" placeholder="Google ドキュメントの URL" style="flex:1;min-width:200px"><button class="btn small primary" data-act="ad:docSet">' + lbl + '</button></div>'; };
-      var st = function (r) { return r.skip ? '<span class="note" style="margin:0" title="区域がない(消した・使わない区域)ので、ドキュメントには書きません">対象外</span>' : r.docStart && (!r.end || r.docEnd) ? '<span style="color:var(--ok,#1e8e3e)">済</span>' : (r.docStart ? '完了日まだ' : '<b>まだ</b>'); };
+      var st = function (r) { return r.skip ? '<span class="note" style="margin:0" title="' + (r.skip === 'notKid' ? '子区域ではない区域(記録用紙には子区域の行だけ)' : '区域がない(消した・使わない区域)') + 'なので、ドキュメントには書きません">対象外</span>' : r.docStart && (!r.end || r.docEnd) ? '<span style="color:var(--ok,#1e8e3e)">済</span>' : (r.docStart ? '完了日まだ' : '<b>まだ</b>'); };
       var unit = function (u) { return { '親区域': '親', '子区域': '子' }[u] || ''; };
       var dh;
       if (!doc.set) dh = '<div class="note"><b>まだ指定していません。</b>記録を書く Google ドキュメントの URL を貼って「指定する」を押します(このアプリを動かしているアカウントが編集できるドキュメントにしてください)。</div>' + setRow('指定する');
       else {
         dh = '<div class="bcr"><span>ドキュメント</span><b id="docTitle"><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">(名前を確かめています…)</a></b></div>' + (doc.blocks >= 0 ? '<div class="bcr"><span>区域の行</span><b>' + (doc.blocks ? doc.blocks + '組(前回の記入のとき)' : 'まだありません(記入するとき、番号順の表を作ります)') + '</b></div>' : '') +
           '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="ad:docSync" id="docSyncBtn">ドキュメントに記入する</button><span class="note" style="margin:0">' + esc(d.cur) + '年度で、まだ書いていない記録: <b>' + (cur ? d.pending : d.curPending) + '件</b></span></div>' +
-          '<details style="margin-top:10px"><summary>別のドキュメントに変える(新しい奉仕年度になったとき)</summary><div class="note">新しい奉仕年度のドキュメントは、紙と同じ表(区域番号の行だけ)を用意して、ここで指定し直します。記入するとき、空いている「前回完了した日付」に、その区域が前の年度までに最後に完了した日を入れます。</div>' + setRow('指定し直す') + '</details>';
+          '<details style="margin-top:10px"><summary>新しい奉仕年度になったとき</summary><div class="note">9月に新しい奉仕年度になったら「' + esc(d.cur) + '年度の記録用紙を作る」を押します。今の記録用紙を同じフォルダ(アプリを動かしている Google アカウントのドライブ)にコピーして、名前・日付の記入を消し、奉仕年度と「前回完了した日付」を入れて、記録用に指定し直します。自分で用意したドキュメントを指定し直すこともできます。</div>' +
+          '<button class="btn small" data-act="ad:newRecDoc">' + esc(d.cur) + '年度の記録用紙を作る</button>' + setRow('指定し直す') + '</details>';
         // ドキュメントを開くのは時間がかかるので、表を出したあとで名前を確かめる
         SADO.api('getDocInfo', {}, true).then(function (inf) {
           var e = document.getElementById('docTitle'); if (!e || my !== C.seq) return;
@@ -128,13 +129,18 @@
           e.innerHTML = '<a href="' + esc(inf.url) + '" target="_blank" rel="noopener">' + esc(inf.title) + '</a>';
         }, function () {});
       }
-      var how = '<div class="note">「ドキュメントに記入する」を押すと、この奉仕年度の記録をドキュメントと照らし合わせて、まだ書いていないもの(担当・割り当てた日付・完了した日付)だけを区域の行に書きます。親区域で使った記録は、その子区域それぞれの行に書きます。日付は「240707」の形です。区域の行がなければ番号順の位置に足し、空いている「前回完了した日付」も入れます。スプレッドシートの「訪問管理」メニューの「記録用ドキュメントに記入する」でも同じことができます。</div>';
+      var how = '<div class="note">「ドキュメントに記入する」を押すと、この奉仕年度の記録をドキュメントと照らし合わせて、まだ書いていないもの(担当・割り当てた日付・完了した日付)だけを区域の行に書きます。親区域で使った記録は、その子区域それぞれの行に書きます。日付は「240707」の形です。子区域の行がなければ番号順の位置に足し、空いている「前回完了した日付」も入れます。スプレッドシートの「訪問管理」メニューの「記録用ドキュメントに記入する」でも同じことができます。</div>';
       var ysel = '<select id="recYear" style="width:auto">' + d.years.map(function (y) { return '<option value="' + esc(y) + '"' + (y === d.year ? ' selected' : '') + '>' + esc(y) + '年度</option>'; }).join('') + '</select>';
       var tbl = rows.length ? '<div style="overflow-x:auto"><table class="t" id="recTbl" style="margin-top:6px"><tr><th>区域</th><th>単位</th><th>担当</th><th>割り当て</th><th>完了</th><th>記入</th></tr>' + rows.map(function (r) {
           return '<tr><td>' + esc(r.areaName) + '</td><td>' + unit(r.unit) + '</td><td>' + esc(r.name) + '</td><td>' + recDate(r.start) + '</td><td>' + (r.end ? recDate(r.end) : '<span class="note" style="margin:0">使用中</span>') + '</td><td>' + st(r) + '</td></tr>'; }).join('') + '</table></div>'
         : '<div class="note">この年度の記録はまだありません。</div>';
+      var defUntil = (Number(d.cur)) + '-08-31'; // 前の奉仕年度の終わり(9月始まり)
+      var tidy = '<div class="card"><h3>記録シートの整理</h3><div class="note">ドキュメントに書き終えた記録(割り当てた日付・完了した日付とも)のうち、完了した日が指定した日までのものを、記録シートから消します。使用中の記録・まだ書いていない記録は消しません。区域ごとに一番新しい記録は、「開始をなかったことにする」で前の担当・日付に戻すときに使うので残します。</div>' +
+        '<div class="row" style="margin-top:6px"><label style="margin:0">完了した日が</label><input type="date" id="recUntil" value="' + esc(defUntil) + '" style="width:auto"><label style="margin:0">まで</label></div>' +
+        '<label class="row" style="margin-top:6px;gap:6px"><input type="checkbox" id="recSkip" style="width:auto">「対象外」の記録(消した区域・子区域ではない区域)も消す</label>' +
+        '<button class="btn small danger" data-act="ad:recDel" style="margin-top:8px">消す記録を数える</button></div>';
       body('<div class="card"><h3>記録用ドキュメント</h3>' + how + dh + '</div>' +
-        '<div class="card"><h3>記録シート</h3><div class="row" style="margin:0 0 4px">' + ysel + '<span class="note" style="margin:0">' + rows.length + '件(区域の番号順)</span></div><div class="note">区域の使用を始めたとき・終えたときに、スプレッドシートの「使用記録」シートに書かれます。「記入」は、ドキュメントに書いたかどうかです。</div>' + tbl + '</div>');
+        '<div class="card"><h3>記録シート</h3><div class="row" style="margin:0 0 4px">' + ysel + '<span class="note" style="margin:0">' + rows.length + '件(区域の番号順)</span></div><div class="note">区域の使用を始めたとき・終えたときに、スプレッドシートの「使用記録」シートに書かれます。「記入」は、ドキュメントに書いたかどうかです。記録用紙には子区域の行だけなので、親区域で使った記録は子区域それぞれの行に書き、子区域ではない区域は「対象外」です。</div>' + tbl + '</div>' + tidy);
     }, function (er) { busy(false); body('<div class="card"><div class="note">' + esc(er.message) + '</div></div>'); });
   }
   function go(t) {
@@ -844,6 +850,17 @@
       case 'docSet': var du = (val('docUrl') || '').trim(), dm = du.match(/\/d\/([A-Za-z0-9_-]{20,})/), did = dm ? dm[1] : du;
         if (!/^[A-Za-z0-9_-]{20,}$/.test(did)) { toast('Google ドキュメントの URL を貼ってください。'); break; }
         after(api('saveSettings', { values: { logDocId: did } }), '記録用ドキュメントを指定しました。', loadRecord); break;
+      case 'newRecDoc': modal('新しい奉仕年度の記録用紙を作る', '<div class="note">今の記録用紙を、同じフォルダにコピーして作ります(アプリを動かしている Google アカウントのドライブ)。<br>・名前と日付の記入を消します(4回を超えて足した2組目の行も消します)<br>・奉仕年度を書き換えます<br>・「前回完了した日付」に、各区域が前の奉仕年度までに最後に完了した日を入れます(アプリの記録と、今の用紙の記入のうち新しいほう)<br>・できた用紙を記録用に指定し直します(今の用紙はそのまま残ります)<br><br><b>9月に新しい奉仕年度になってから押してください。</b>今の記録用紙がすでにこの奉仕年度のものなら、押さないでください。数分かかることがあります。</div>', '作る', function () {
+          after(api('createRecordDoc'), function (r) { return '「' + r.title + '」を作りました(フォルダ: ' + r.folder + ')。記入を消した欄 ' + r.cleared + '・前回完了した日付 ' + r.last + '区域。'; }, loadRecord); }, 'primary'); break;
+      case 'recDel': (function () {
+          var until = (document.getElementById('recUntil') || {}).value, sk = !!(document.getElementById('recSkip') || {}).checked;
+          if (!until) { toast('日付を指定してください。'); return; }
+          busy(true); api('deleteRecords', { until: until, skip: sk, dry: true }).then(function (n) {
+            busy(false);
+            if (!n.count) { toast('消せる記録はありません' + (n.kept ? '(区域ごとに一番新しい記録 ' + n.kept + '件は残します)' : '') + '。'); return; }
+            modal('記録シートから消す', '<div class="note">完了した日が ' + esc(until.replace(/-/g, '/')) + ' までの記録 <b>' + n.count + '件</b>を、記録シート(使用記録)から消します' + (n.skip ? '(そのうち「対象外」' + n.skip + '件)' : '') + '。<br>期間: ' + esc(String(n.from).replace(/-/g, '/')) + ' 〜 ' + esc(String(n.to).replace(/-/g, '/')) + (n.kept ? '<br>区域ごとに一番新しい記録 ' + n.kept + '件は残します。' : '') + '<br>ドキュメントの記入は消えません。消した記録は元に戻せません。</div>', '消す', function () {
+              after(api('deleteRecords', { until: until, skip: sk }), function (r) { return '記録シートから ' + r.count + '件を消しました。'; }, loadRecord); });
+          }, fail); })(); break;
       case 'docSync': modal('ドキュメントに記入する', '<div class="note">この奉仕年度の記録を、記録用ドキュメントと照らし合わせて、まだ書いていないものだけを書きます。空いている「前回完了した日付」も入れます。ドキュメントが大きいと、1分ほどかかることがあります。</div>', '記入する', function () {
           after(api('docSync'), function (r) { return '記入しました(割り当てた日付 ' + r.starts + '件・完了した日付 ' + r.ends + '件' + (r.added ? '・足した区域の行 ' + r.added + '組' : '') + (r.last ? '・前回完了した日付 ' + r.last + '区域' : '') + ')。'; }, loadRecord); }, 'primary'); break;
       // データ編集
