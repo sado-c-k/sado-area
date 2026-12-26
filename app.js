@@ -5,45 +5,58 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v186'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v187'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
   // ---------- 端末内の保存(IndexedDB) ----------
+  // 端末への保存。保存できないとき(保存を止めたブラウザ・空きがない・iPhone で画面を閉じている間に、保存場所との接続が切れたとき)は、
+  // 1回つなぎ直し、それでもだめなら、画面を開いている間だけ mem に覚えておく(記録は、そのまま送れる)。失敗しても、呼んだ側は止まらない
   var idb = (function () {
-    var db = null, mem = {};
+    var db = null, opening = null, seq = 0, mem = { kv: {}, area: {}, geo: {}, queue: {} }, gone = { kv: {}, area: {}, geo: {}, queue: {} }; // gone: 消せなかったもの(消えたことにする)
     function open() {
-      return new Promise(function (res) {
-        if (!window.indexedDB) { res(); return; }
-        var r = indexedDB.open('sado-visit', 1);
+      if (opening) return opening;
+      opening = new Promise(function (res) {
+        var r; try { if (!window.indexedDB) { res(); return; } r = indexedDB.open('sado-visit', 1); } catch (e) { res(); return; } // Cookie を止めたブラウザでは、触るだけでエラーになる
         r.onupgradeneeded = function () { var d = r.result; ['kv', 'area', 'geo'].forEach(function (n) { d.createObjectStore(n); }); d.createObjectStore('queue', { autoIncrement: true }); };
-        r.onsuccess = function () { db = r.result; res(); };
+        r.onsuccess = function () { db = r.result; db.onclose = function () { db = null; }; res(); };
         r.onerror = function () { res(); };
-      });
+      }).then(function () { opening = null; });
+      return opening;
     }
-    function tx(store, mode, fn) {
+    function once(store, mode, fn) {
       return new Promise(function (res, rej) {
-        if (!db) { res(undefined); return; }
         var t = db.transaction(store, mode), out = fn(t.objectStore(store));
         t.oncomplete = function () { res(out && out.result); };
-        t.onerror = t.onabort = function () { rej(t.error); };
+        t.onerror = t.onabort = function () { rej(t.error || (out && out.error) || new Error('保存できませんでした。')); };
       });
     }
-    function all(store) {
-      return new Promise(function (res, rej) {
-        if (!db) { res([]); return; }
-        var out = [], c = db.transaction(store, 'readonly').objectStore(store).openCursor();
-        c.onsuccess = function () { var cur = c.result; if (cur) { out.push({ key: cur.key, val: cur.value }); cur['continue'](); } else res(out); };
-        c.onerror = function () { rej(c.error); };
-      });
+    function tx(store, mode, fn) { // 接続が切れていたら、1回だけつなぎ直す(3秒待っても開けなければ、あきらめる)
+      var again = function () { return Promise.race([open(), new Promise(function (ok) { setTimeout(ok, 3000); })]).then(function () { if (!db) throw new Error('保存できません。'); return once(store, mode, fn); }); };
+      if (!db) return again(); var d = db; return once(store, mode, fn).then(null, function (e) { if (e && e.name === 'QuotaExceededError') throw e; if (db === d) db = null; return again(); });
+    }
+    function copy(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+    function keep(s, k, v) { mem[s][k] = { key: k, val: copy(v) }; delete gone[s][k]; }
+    function add(s, v) { return tx(s, 'readwrite', function (st) { return st.add(v); }).then(null, function () { var k = 1e12 + (++seq); keep(s, k, v); return k; }); }
+    function del(s, k) { delete mem[s][k]; if (k >= 1e12) return Promise.resolve(); return tx(s, 'readwrite', function (st) { return st['delete'](k); }).then(null, function () { gone[s][k] = 1; }); }
+    function all(s) {
+      return tx(s, 'readonly', function (st) { var out = [], c = st.openCursor(); c.onsuccess = function () { var cur = c.result; if (cur) { out.push({ key: cur.key, val: cur.value }); cur['continue'](); } }; return { get result() { return out; } }; }).then(null, function () { return []; })
+        .then(function (l) { return l.filter(function (x) { return !gone[s][x.key]; }).concat(Object.keys(mem[s]).map(function (k) { return { key: mem[s][k].key, val: copy(mem[s][k].val) }; })); });
     }
     return {
-      open: open, all: all,
-      get: function (s, k) { return tx(s, 'readonly', function (st) { return st.get(k); }); },
-      set: function (s, k, v) { return tx(s, 'readwrite', function (st) { return st.put(v, k); }); },
-      del: function (s, k) { return tx(s, 'readwrite', function (st) { return st['delete'](k); }); },
-      add: function (s, v) { return tx(s, 'readwrite', function (st) { return st.add(v); }); },
-      clear: function (s) { return tx(s, 'readwrite', function (st) { return st.clear(); }); }
+      open: open, all: all, add: add, del: del,
+      get: function (s, k) { if (mem[s][k]) return Promise.resolve(copy(mem[s][k].val)); if (gone[s][k]) return Promise.resolve(undefined); return tx(s, 'readonly', function (st) { return st.get(k); }).then(null, function () { return undefined; }); },
+      set: function (s, k, v) { return tx(s, 'readwrite', function (st) { return st.put(v, k); }).then(function () { delete mem[s][k]; delete gone[s][k]; }, function () { keep(s, k, v); }); },
+      swap: function (s, k, v) { // 古いものを消して、新しいものを足す。1回で行う(間で画面が閉じられても、記録がなくならない)
+        if (k >= 1e12) return add(s, v).then(function (n) { delete mem[s][k]; return n; });
+        return tx(s, 'readwrite', function (st) { st['delete'](k); return st.add(v); }).then(null, function () { return add(s, v).then(function (n) { return del(s, k).then(function () { return n; }); }); });
+      },
+      clear: function (s) { mem[s] = {}; gone[s] = {}; return tx(s, 'readwrite', function (st) { return st.clear(); }).then(null, function () {}); },
+      ok: function () { return !!db; }, // 端末に保存できるか
+      loose: function () { return Object.keys(mem.queue).length; }, // 端末に保存できていない記録の数
+      settle: function () { // 保存できるようになっていたら、mem の記録を端末に移す
+        var ks = Object.keys(mem.queue); if (!ks.length) return Promise.resolve(); return ks.reduce(function (p, k) { return p.then(function () { var x = mem.queue[k]; if (!x) return; return tx('queue', 'readwrite', function (st) { return st.add(x.val); }).then(function () { delete mem.queue[k]; }); }); }, Promise.resolve()).then(null, function () {});
+      }
     };
   })();
   SADO.idb = idb;
@@ -165,12 +178,13 @@
     var p = getPrefs(), k, ch = false; for (k in SYNC_PREFS) if (sv[k] !== undefined && p[k] !== sv[k] && !(prefAt[k] && prefAt[k] >= (t0 || 0))) { p[k] = sv[k]; ch = true; }
     if (ch) { try { localStorage.setItem('sado-prefs', JSON.stringify(p)); } catch (e) {} applyPrefs(p); }
   }
+  function hasCaches() { try { return !!window.caches; } catch (e) { return false; } }
   // キャッシュの一括削除(地図・アプリ本体・保存した区域データ)。まだ送れていない訪問の記録と、ログインは消さない
   function clearCache() {
     var go = function () {
       toast('キャッシュを削除しています…', 8000);
       var jobs = []; try { localStorage.removeItem('sado-tiles-done'); localStorage.removeItem('sado-logo-cache'); } catch (e) {}
-      if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches['delete'](k); })); }));
+      if (hasCaches()) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches['delete'](k); })); }));
       jobs.push(idb.clear('area'), idb.clear('geo'), idb.del('kv', 'bootstrap'), idb.del('kv', 'frames'), idb.del('kv', 'frames2'), idb.del('kv', 'frm'), idb.del('kv', 'pub')); try { localStorage.removeItem('sado-fsig-frames'); localStorage.removeItem('sado-fsig-frames2'); } catch (e) {}
       if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
       Promise.all(jobs.map(function (j) { return Promise.resolve(j)['catch'](function () {}); })).then(function () { location.reload(); });
@@ -209,10 +223,10 @@
     (function probeLoop() { probe(); setTimeout(probeLoop, 4000 + Math.random() * 3000); })(); // 4〜7秒おき(端末ごとにずらす)
     window.addEventListener('offline', function () { setOnline(false); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { probe(); setTimeout(flush, 300 + Math.random() * 2200); } }); // アプリを画面に戻したときも、少しずらして送る
-    setTimeout(function () { setInterval(function () { if (S.token) flush(); }, 30000); }, Math.random() * 30000); // 30秒ごとの送り直しも、端末ごとに時刻をずらす
+    setTimeout(function () { setInterval(function () { if (idb.loose() && !flushing) idb.settle(); if (S.token) flush(); }, 30000); }, Math.random() * 30000); // 30秒ごとの送り直しも、端末ごとに時刻をずらす
     document.addEventListener('click', onClick);
     idb.open().then(function () { return Promise.all([idb.get('kv', 'session'), idb.get('kv', 'bootstrap'), idb.get('kv', 'pub'), idb.get('kv', 'frames'), idb.get('kv', 'frm')]); }).then(function (r) {
-      S.pub = r[2] || null; if (r[4] && r[4].v && r[4].m) setFrm(r[4]); else S.frames = r[3] || null;
+      S.pub = r[2] || null; if (r[4] && r[4].v && r[4].m) { setFrm(r[4]); if (r[3]) { idb.del('kv', 'frames'); idb.del('kv', 'frames2'); } /* 移す前の枠の控えが残っていれば片づける */ } else S.frames = r[3] || null;
       if (r[0] && r[0].token) {
         S.token = r[0].token; S.user = r[0].user;
         if (r[1]) { S.settings = r[1].settings; S.areas = r[1].areas; applySettings(); S.bootCopy = r[1]; }
@@ -251,7 +265,7 @@
     S.bootHold = true; clearTimeout(S.bootT); S.bootT = setTimeout(bootDone, 6000);
     $('#hdrTitle').textContent = (S.settings && S.settings.appTitle) || '佐渡住宅GAS';
     initMap(); updateTitle(); renderLegend(); showNav(); if (SADO.onEnter) SADO.onEnter(canEditMode()); loadStaff();
-    if (!S.bootAt || Date.now() - S.bootAt > 4000) { var rb = refreshBootstrap(); rb.then(bootDone, bootDone); } else { schedulePrefetch(); bootDone(); } countPending(); if (isAdmin()) setTimeout(function () { if (SADO.prefetchAdmin) SADO.prefetchAdmin(); }, 1500);
+    if (!S.bootAt || Date.now() - S.bootAt > 4000) { var rb = refreshBootstrap(); rb.then(bootDone, bootDone); } else { schedulePrefetch(); bootDone(); } countPending().then(function (n) { if (n) setTimeout(flush, 1000 + Math.random() * 3000); }); /* 前に送れなかった記録があれば、30秒ごとの送り直しを待たずに送る */ if (!idb.ok()) toast('このブラウザでは、記録を端末に保存できません(プライベートモードなど)。電波のあるところで使ってください。', 7000); if (isAdmin()) setTimeout(function () { if (SADO.prefetchAdmin) SADO.prefetchAdmin(); }, 1500);
     loadFrames(); loadParentFrames(); goHome();
   }
   // 管理・編集の画面のコード(admin.js・edit.js)は、区域係と編集者の端末だけで読み込む(奉仕者の端末では通信しない)
@@ -273,7 +287,7 @@
       if (b) { warmSoon(b.warm); delete b.warm; if (takeFrames(b) && S.fitInit) setTimeout(S.fitInit, 0); } // 枠がはじめて届いた: 起動時の地図の位置を合わせ直す
       if (b && b.same) b = { settings: cp.settings, areas: cp.areas, user: cp.user, prefs: cp.prefs, ver: cp.ver, same: true };
       S.settings = b.settings; S.areas = b.areas; S.user = b.user; mergePrefs(b.prefs, b.same ? 0 : t0); applySettings(); S.areasLoading = false; schedulePrefetch();
-      if (!b.same) saveBoot(b);
+      if (!b.same) saveBoot(b); if (!frSrv() && !S.frames) { loadFrames(); loadParentFrames(); }
       if (S.cur) updateTitle(); else $('#hdrTitle').textContent = b.settings.appTitle || '佐渡住宅GAS'; // 区域を開いているときは、区域名のままにする
       renderLegend(); drawFrames(); showNav(); loadStaff();
       if (S.cur) { var a = areaById(S.cur); if (a && S.data[S.cur]) { S.data[S.cur].area = a; drawBuildings(); renderSheet(); if ((S.merged ? S.kids || [] : [S.cur]).some(wantShape)) SADO.reloadCur(true); } }
@@ -539,7 +553,7 @@
     if (frC && frC.a === S.areas && frC.r === frRev) return frC; var o = { a: S.areas, r: frRev, k: [], p: [] }; S.areas.forEach(function (a) { var g = FG[a.areaId]; if (g) o[a.isParent ? 'p' : 'k'].push({ areaId: a.areaId, geometry: g }); }); return (frC = o);
   }
   SADO.frmGeo = frmGeo; SADO.frmEnc = function (g) { return shpEnc(geoPolys(g).map(function (p) { return p.map(function (r) { var z = r[r.length - 1], q = r.length > 1 && r[0][0] === z[0] && r[0][1] === z[1] ? r.slice(0, -1) : r; return q.map(function (c) { return [c[1], c[0]]; }); }); }), 1e6); };
-  function frSrv() { return !!(S.frm || (S.settings && S.settings.frameSrv)); }
+  function frSrv() { return !!(S.frm || !S.settings || S.settings.frameSrv); } // 起動データが届くまでは、GitHub のファイルを取りにいかない(届いたあとの refreshBootstrap で決める)
   function loadFrames() {
     if (frSrv()) { drawFrames(); if (S.fitInit) S.fitInit(); return; }
     var show = function (g) { S.frames = g; drawFrames(); if (S.fitInit) S.fitInit(); };
@@ -1707,12 +1721,12 @@
         var dl = {}, adds = [], seen = {}; (old.val.del || []).concat(op.del || []).forEach(function (id) { dl[id] = 1; });
         (old.val.add || []).concat(op.add || []).forEach(function (a) { if (seen[a.id]) return; seen[a.id] = 1; if (dl[a.id]) { if (!tried[old.key]) delete dl[a.id]; return; } adds.push(a); }); // 送っている最中・送り直し中の線を消したときは、「消した」ことも送る
         var hm = { type: 'hand', areaId: op.areaId, label: op.label || '手書きメモ', add: adds, del: Object.keys(dl) };
-        return idb.del('queue', old.key).then(function () { return (hm.add.length || hm.del.length) ? idb.add('queue', hm).then(function (nk) { if (tried[old.key]) tried[nk] = 1; }) : null; });
+        return hm.add.length || hm.del.length ? idb.swap('queue', old.key, hm).then(function (nk) { if (tried[old.key]) tried[nk] = 1; }) : idb.del('queue', old.key);
       }
       var ov = op.k ? clockFix(old.val) : old.val, m = {}; for (var k in ov) m[k] = ov[k];
       if (op.type === 'status') { if (ov.status !== undefined && !ov.ts) m.ts = ov.t; if (ov.memo !== undefined && !ov.tm) m.tm = ov.t; if (ov.mark !== undefined && !ov.tk) m.tk = ov.t; }
       for (var k2 in op) m[k2] = op[k2];
-      return idb.del('queue', old.key).then(function () { return idb.add('queue', m); });
+      return idb.swap('queue', old.key, m);
     }).then(function () { return countPending(); }).then(function () { clearTimeout(flushT); flushT = setTimeout(flush, 3000); });
   }
   // 管理メニューの処理中(ほかの操作は続けられる): 右上の「同期済み」のところに「処理中…」を出す
@@ -1720,20 +1734,21 @@
   SADO.bg = function (p) { bgN++; updateBadge(); var done = function () { bgN = Math.max(0, bgN - 1); updateBadge(); }; p.then(done, done); return p; };
   function countPending() { return idb.all('queue').then(function (a) { S.pending = a.length; updateBadge(); waitNote(); return a.length; }); }
   // 送信に時間がかかっているとき(15秒以上): 記録は端末に保存してあることを、画面の下に出しておく。送れたら消す
-  var sendAt = 0, noteOn = false, noteHide = false, NOTE_MS = 15000;
+  var sendAt = 0, looseAt = 0, noteOn = false, noteHide = false, NOTE_MS = 15000;
   function waitNote() {
-    if (!S.pending) sendAt = 0;
-    var w = !!sendAt && S.online && S.pending > 0 && Date.now() - sendAt >= NOTE_MS, e = $('#sendNote');
+    if (!S.pending) sendAt = 0; var lo = S.pending ? idb.loose() : 0; if (!lo) looseAt = 0; else if (!looseAt) looseAt = Date.now(); // lo: 端末に保存できていない記録(画面を閉じると消える)
+    var w = (!!sendAt && S.online && S.pending > 0 && Date.now() - sendAt >= NOTE_MS) || (lo > 0 && Date.now() - looseAt >= Math.min(5000, NOTE_MS)), e = $('#sendNote');
     if (!S.pending) { if (noteOn && S.online && S.token) toast('送信できました。', 2500); noteOn = false; noteHide = false; }
     if (!w || noteHide) { if (e) e.classList.add('hidden'); return; }
     if (!e) {
       e = document.createElement('div'); e.id = 'sendNote'; e.setAttribute('role', 'status'); e.innerHTML = '<div class="sn"></div><button type="button" aria-label="閉じる">×</button>';
       e.querySelector('button').onclick = function (ev) { ev.stopPropagation(); noteHide = true; e.classList.add('hidden'); }; document.body.appendChild(e);
     }
-    var tx = '送信に時間がかかっています(残り ' + S.pending + '件)。記録はこの端末に保存済みです。あとは自動で送ります。', t = e.querySelector('.sn');
+    var tx = lo ? 'まだ送れていない記録が ' + S.pending + '件あります。この端末には保存できていないので、送り終わるまで、この画面を閉じないでください。' : '送信に時間がかかっています(残り ' + S.pending + '件)。記録はこの端末に保存済みです。あとは自動で送ります。', t = e.querySelector('.sn');
     if (t.textContent !== tx) t.textContent = tx; e.classList.remove('hidden'); noteOn = true;
   }
-  setInterval(function () { if (sendAt || noteOn) waitNote(); }, 1000);
+  setInterval(function () { if (sendAt || noteOn || looseAt) waitNote(); }, 1000);
+  window.addEventListener('beforeunload', function (e) { if (S.pending && idb.loose()) { e.preventDefault(); e.returnValue = ''; } }); // 端末に保存できていない記録があるときだけ、閉じる前に確かめる
   SADO._note = function (ms) { NOTE_MS = ms; }; // 動作確認用
   function updateBadge() {
     var b = $('#syncBadge'); if (!b) return;
@@ -2239,7 +2254,7 @@
   function saveTiles(areaIds, big, key) {
     key = key || areaIds[0]; S.tile = S.tile || {};
     if (S.tile[key]) return;
-    if (!window.caches) { toast('この端末では地図の保存ができません。'); return; }
+    if (!hasCaches()) { toast('この端末では地図の保存ができません。'); return; }
     if (!S.online) { toast('電波のあるところで実行してください。'); return; }
     if (!areaIds.length) { toast('保存できる区域がありません。'); return; }
     var cap = big ? 2500 : 700;
