@@ -1,0 +1,996 @@
+/* 佐渡住宅GAS: 佐渡アパートGASに合わせた見た目(青を基調に、白いカードと、下から出るパネル)。古い端末(iOS12)でも崩れないよう、flexのgapなどは使わない */
+:root{--bg:#f5f5f5;--surface:#fff;--surface-2:#f8fbff;--surface-3:#eef1f5;--text:#222;--text-2:#4b5563;--text-3:#6b7280;--border:#ddd;--border-strong:#bfc5cc;--primary:#1a73e8;--primary-strong:#1f4f95;--primary-soft:#e8f0fe;--on-primary:#fff;--dark:#5f6368;--danger:#d93025;--danger-soft:#fdecea;--success:#188038;--success-soft:#dff6e5;--warning:#ef6c00;--warning-soft:#fff3e0;--st-unvisited:#9aa0a6;--st-unvisited-soft:#fff;--st-met:#db2777;--st-met-soft:#fbcfe8;--st-absent1:#0284c7;--st-absent1-soft:#bae6fd;--st-absent2:#1d4ed8;--st-absent2-soft:#93c5fd;--st-vacant:#6b7280;--st-vacant-soft:#d1d5db;--caution:#ca8a04;--reject:#b91c1c;--radius-s:10px;--radius:14px;--radius-l:20px;--shadow-1:0 1px 2px rgba(16,24,22,.06),0 2px 8px rgba(16,24,22,.08);--shadow-2:0 4px 12px rgba(16,24,22,.12),0 12px 32px rgba(16,24,22,.12);--fs:15px;--nav:64px;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+html[data-theme="dark"]{--bg:#121416;--surface:#1e2125;--surface-2:#1a1f27;--surface-3:#2a2e33;--text:#e6e8eb;--text-2:#a0a6ad;--text-3:#8a9097;--border:#3a3f45;--border-strong:#4a5058;--primary:#1a73e8;--primary-strong:#cfe0ff;--primary-soft:#1d2f4a;--danger:#ef4444;--danger-soft:#3a1b18;--success:#34a853;--success-soft:#16301f;--warning:#f59e0b;--warning-soft:#3a2a12;--st-unvisited:#8a9097;--st-unvisited-soft:#1e2125;--dark:#5f6368}
+html[data-font="1"]{--fs:12px}html[data-font="2"]{--fs:13px}html[data-font="3"]{--fs:15px}html[data-font="4"]{--fs:17px}html[data-font="5"]{--fs:19px}html[data-font="6"]{--fs:22px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:var(--fs)/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:9px 12px;max-width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--primary);outline-offset:-1px}
+textarea{width:100%;resize:vertical}
+.hidden{display:none!important}
+.screen{position:fixed;left:0;top:0;right:0;bottom:0}
+/* ログイン */
+#loginScreen{overflow:auto;padding:calc(24px + var(--safe-t)) 16px 24px;background:var(--bg)}
+.login-box{max-width:380px;margin:10vh auto 0;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(60,64,67,.15)}
+.login-box h1{font-size:1.35em;margin:0 0 6px;color:var(--text)}
+.login-box h1::before{content:"";display:inline-block;width:4px;height:1em;background:var(--primary);border-radius:2px;margin-right:10px;vertical-align:-2px}
+.login-box label{display:block;margin:14px 0 4px;color:var(--text-2);font-size:.9em}
+.login-box input,.login-box select{width:100%}
+.msg{margin-top:10px;min-height:1.4em;color:var(--danger);white-space:pre-wrap}
+/* ボタン */
+.btn{display:inline-flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;border:0;background:var(--dark);color:#fff;border-radius:var(--radius-s);min-height:44px;padding:0 16px;cursor:pointer;margin:2px 4px 2px 0;font-weight:700;white-space:nowrap}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.danger{background:var(--danger);color:#fff}
+.btn.small{min-height:34px;padding:0 12px;font-size:.88em}
+.btn.block{display:-webkit-flex;display:flex;width:100%;margin:12px 0 0}
+.btn:disabled{opacity:.45}
+/* 地図の上に浮かぶ表示 */
+#map{position:absolute;left:0;right:0;top:0;bottom:calc(var(--nav) + var(--safe-b));background:#e5e3df}
+#hdr{position:absolute;left:10px;right:66px;top:calc(10px + var(--safe-t));z-index:1000;height:46px;padding:0 8px 0 18px;background:var(--surface);color:var(--text);border-radius:23px;box-shadow:var(--shadow-1);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+#hdr .t{-webkit-flex:1;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+#syncBadge{font-size:.78em;border-radius:99px;padding:3px 10px;background:var(--primary-soft);color:var(--primary);margin-left:6px;white-space:nowrap;font-weight:600}
+#syncBadge.off{background:var(--warning-soft);color:var(--warning)}
+#syncBadge.pend{background:#fff3c4;color:#7a5a00}
+#legend{position:absolute;right:10px;bottom:calc(var(--nav) + var(--safe-b) + 12px);z-index:900;background:var(--surface);border-radius:var(--radius);padding:8px 12px;font-size:.78em;box-shadow:var(--shadow-1);line-height:1.9}
+#legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 6px 0 0;vertical-align:0}
+#legend b{display:block;font-weight:600;white-space:nowrap}
+.fab{position:absolute;right:10px;z-index:900;width:46px;height:46px;border-radius:50%;border:0;background:var(--surface);font-size:1.25em;box-shadow:0 1px 6px rgba(60,64,67,.35);cursor:pointer;color:var(--text)}
+#locBtn{top:calc(10px + var(--safe-t))}
+.area-label{background:rgba(255,255,255,.9);border:0;box-shadow:none;font-weight:700;color:#1557b0;padding:1px 8px;border-radius:99px}
+/* 下の切り替えボタン */
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:3000;height:calc(var(--nav) + var(--safe-b));padding-bottom:var(--safe-b);background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(16,24,22,.06);display:-webkit-flex;display:flex}
+#nav button{-webkit-flex:1;flex:1;position:relative;border:0;background:transparent;color:var(--text-3);font-size:.72em;font-weight:600;cursor:pointer;padding:6px 0 0}
+#nav button span{display:block;height:28px;line-height:1;padding-top:2px}#nav button svg{display:block;margin:0 auto}
+#nav button.on{color:var(--primary)}
+#nav button.on::before{content:"";position:absolute;left:50%;top:0;width:40px;margin-left:-20px;height:3px;border-radius:0 0 3px 3px;background:var(--primary)}
+/* 建物の下から出るシート */
+#sheet{position:absolute;left:0;right:0;bottom:calc(var(--nav) + var(--safe-b));z-index:1100;max-height:calc(100% - var(--nav) - 70px);background:var(--surface);border-radius:var(--radius-l) var(--radius-l) 0 0;box-shadow:var(--shadow-2);display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+#sheet .head{padding:14px 16px 8px;border-bottom:1px solid var(--border)}
+#sheet .head .name{font-weight:700;font-size:1.1em}
+#sheet .body{overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 16px 16px;-webkit-flex:1;flex:1}
+.room{position:relative;border:1px solid var(--border);border-left:6px solid var(--st-unvisited);border-radius:var(--radius);padding:10px 12px;margin:10px 0;background:var(--surface);box-shadow:var(--shadow-1);color:var(--text)}
+.room .rn{font-weight:800}
+.room.st-met{border-left-color:var(--st-met);background:var(--st-met-soft);color:#111827}
+.room.st-absent1{border-left-color:var(--st-absent1);background:var(--st-absent1-soft);color:#111827}
+.room.st-absent2{border-left-color:var(--st-absent2);background:var(--st-absent2-soft);color:#111827}
+.room.st-vacant{border-left-color:var(--st-vacant);background:var(--st-vacant-soft);color:#111827}
+.room .note{color:inherit;opacity:.7}
+.chip{display:inline-block;border:1px solid var(--border-strong);border-radius:99px;padding:6px 14px;margin:6px 6px 0 0;background:var(--surface);cursor:pointer;font-size:.92em;color:var(--text-2);font-weight:700}
+.chip.on{color:#fff;border-color:transparent}
+.chip.s-unvisited.on{background:var(--st-unvisited)}.chip.s-met.on{background:var(--st-met)}.chip.s-absent1.on{background:var(--st-absent1)}.chip.s-absent2.on{background:var(--st-absent2)}.chip.s-vacant.on{background:var(--st-vacant)}
+.chip.mark-reject.on{background:var(--reject)}.chip.mark-caution.on{background:var(--caution)}
+.chip:disabled,.chip.dis{opacity:.5;pointer-events:none}
+.badge{display:inline-block;font-size:.75em;border-radius:6px;padding:1px 8px;margin-left:6px;vertical-align:1px;font-weight:600}
+.badge.use{background:var(--success-soft);color:var(--success)}.badge.mine{background:var(--primary-soft);color:var(--primary-strong)}.badge.off{background:var(--surface-2);color:var(--text-3)}
+.badge.rej{background:var(--danger-soft);color:var(--danger)}.badge.cau{background:var(--warning-soft);color:var(--warning)}
+.note{color:var(--text-3);font-size:.85em}
+/* 下から出るパネル(区域・設定・ヘルプ)と、区域係の画面 */
+#home,#menu{position:fixed;left:0;right:0;margin:0 auto;width:min(640px,100%);top:calc(64px + var(--safe-t));bottom:calc(var(--nav) + var(--safe-b));z-index:1500;background:var(--bg);border-radius:var(--radius-l) var(--radius-l) 0 0;box-shadow:var(--shadow-2);overflow:hidden;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+#admin{background:var(--bg);z-index:2500;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+.mhead{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;background:var(--bg);color:var(--text);padding:12px 12px 6px 16px;min-height:52px}
+#admin .mhead{padding-top:calc(12px + var(--safe-t))}
+.mhead .t{-webkit-flex:1;flex:1;font-weight:700;font-size:1.15em;padding:0 4px}
+.mhead button{background:var(--surface-3);border:0;border-radius:50%;width:38px;height:38px;color:#444;font-size:1.1em;padding:0;cursor:pointer;margin-left:6px}
+.tabs{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;background:var(--bg);padding:2px 12px 6px}
+.tab{border:0;background:var(--surface);padding:7px 14px;border-radius:99px;cursor:pointer;color:var(--text-2);margin:3px 6px 3px 0;font-weight:600;border:1px solid var(--border)}
+.tab.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.mbody{-webkit-flex:1;flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:6px 12px calc(24px + var(--safe-b))}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin:0 0 12px}
+.card h3{margin:0 0 8px;font-size:1.02em}
+.card h3::before{content:"";display:inline-block;width:3px;height:1em;background:var(--primary);border-radius:2px;margin-right:8px;vertical-align:-2px}
+.row{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center}
+.row>*{margin:3px 8px 3px 0}
+.grow{-webkit-flex:1;flex:1;min-width:120px}
+table.t{width:100%;border-collapse:collapse;font-size:.9em}
+table.t th,table.t td{border-bottom:1px solid var(--border);padding:6px 4px;text-align:left;vertical-align:top}
+.bar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;min-width:70px}.bar>i{display:block;height:100%;background:var(--success)}
+details.bd{border:1px solid var(--border);border-radius:12px;margin:6px 0;background:var(--surface)}details.bd>summary{padding:10px 12px;cursor:pointer;font-weight:600}details.bd .in{padding:4px 12px 12px}
+.catbtn{display:block;width:100%;text-align:left;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;padding:18px 16px;margin:0 0 12px;font-size:1.15em;font-weight:700;cursor:pointer;position:relative}
+.catbtn::after{content:"›";position:absolute;right:16px;top:50%;margin-top:-.7em;font-size:1.4em;color:var(--text-3)}
+.catbtn .sub{display:block;font-weight:400;font-size:.8em;color:var(--text-3);margin-top:4px}
+.seg{display:-webkit-flex;display:flex;background:var(--surface-2);border:1px solid var(--border);border-radius:99px;padding:3px}
+.seg .chip{-webkit-flex:1;flex:1;text-align:center;margin:0;border:0;background:transparent}
+.seg .chip.on{background:var(--primary)}
+#sendNote{position:fixed;left:10px;right:66px;top:calc(62px + var(--safe-t));z-index:1090;max-width:560px;display:flex;align-items:center;gap:8px;background:#fff3c4;color:#4a3700;border:1px solid #e6cf7a;border-radius:12px;padding:10px 6px 10px 14px;font-size:.88em;line-height:1.5;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#sendNote.hidden{display:none}
+#sendNote .sn{flex:1}
+#sendNote button{flex:none;width:44px;height:44px;border:0;background:none;color:inherit;font-size:1.4em;line-height:1;cursor:pointer}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + var(--safe-b) + 14px);z-index:5000;background:#303134;color:#fff;border-radius:12px;padding:12px 16px;white-space:pre-wrap;font-size:.92em}
+#boot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:6000;background:var(--bg);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;color:var(--text-2)}
+.leaflet-container{font:inherit}
+
+/* 区域係の画面の、横に並ぶタブ(アパートGASと同じ並び) */
+.tabs.scroll{-webkit-flex-wrap:nowrap;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:8px}
+.tabs.scroll .tab{white-space:nowrap;-webkit-flex-shrink:0;flex-shrink:0}
+#admin .mbody{padding-bottom:calc(var(--nav) + var(--safe-b) + 24px)}
+select[data-cat]{margin:0 8px;padding:3px 8px;border-radius:99px;font-size:.85em;font-weight:700}
+/* 管理: 区域管理(進み具合の一覧と詳細)・一括クリア・報告(佐渡アパートGASに合わせた形) */
+.prow{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin:0 0 10px;cursor:pointer}
+.prow.use{border-left:4px solid var(--success)}
+.prow .ph{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:center;align-items:center}
+.prow .pn{font-weight:700}.prow .pp{color:var(--primary);font-weight:700}
+.pbar{height:8px;border-radius:99px;background:var(--surface-3);margin:8px 0;overflow:hidden}.pbar i{display:block;height:100%;background:var(--primary)}
+.prow .pm{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;font-size:.82em;color:var(--text-3);margin-top:2px}
+.fxg{border-top:1px solid var(--border);padding:12px 0}.fxg:first-of-type{border-top:0}
+.fxg .gt{font-weight:700;margin-bottom:6px}
+.fxsw{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between}
+.fxsw small,.fxg small{display:block;color:var(--text-3)}
+.fxgrid{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}.fxgrid>div{-webkit-flex:1;flex:1;min-width:140px;margin:0 8px 8px 0}
+.fxgrid label{display:block;color:var(--text-2);font-size:.85em;margin-bottom:3px}.fxgrid input,.fxgrid select{width:100%}
+.fxact{display:-webkit-flex;display:flex;-webkit-justify-content:flex-end;justify-content:flex-end;margin-top:10px}.fxact .btn{margin-left:8px}
+.bseg{display:-webkit-flex;display:flex;margin:6px 0 10px}.bseg button{-webkit-flex:1;flex:1;border:1px solid var(--border);background:var(--surface);padding:9px 0;font-weight:600;color:var(--text-2)}
+.bseg button:first-child{border-radius:10px 0 0 10px}.bseg button:last-child{border-radius:0 10px 10px 0;border-left:0}.bseg button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+.bstep{font-weight:700;margin:14px 0 6px}.bstep em{font-style:normal;font-size:.75em;color:var(--danger);margin-left:6px}
+.bchoice{display:-webkit-flex;display:flex;margin:0 -4px}.bchoice label{-webkit-flex:1;flex:1;margin:0 4px;border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface);cursor:pointer}
+.bchoice label.on{border-color:var(--primary);background:var(--primary-soft)}.bchoice b{display:block}.bchoice small{color:var(--text-3)}.bchoice input{margin-right:6px}
+.bsum{margin:14px 0 10px;padding:10px 12px;border-radius:12px;background:var(--primary-soft);color:var(--text)}.bsum.muted{background:var(--surface-2);color:var(--text-3)}
+.bcr{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;padding:3px 0}.bcr span{color:var(--text-3)}
+.cnt{display:inline-block;min-width:1.6em;text-align:center;padding:0 8px;border-radius:99px;background:var(--primary-soft);color:var(--primary-strong);font-size:.8em;margin-left:6px}
+#modal{position:fixed;left:0;top:0;right:0;bottom:0;z-index:5000;background:rgba(0,0,0,.45);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:16px}
+#modal .mb{background:var(--surface);border-radius:16px;padding:18px;width:100%;max-width:420px;max-height:80vh;overflow:auto}#modal h3{margin:0 0 10px}
+/* 編集モード(区域係): 地図の上で建物を追加・移動・削除する */
+#editFrame{position:absolute;left:0;right:0;top:0;bottom:calc(var(--nav) + var(--safe-b));z-index:950;border:3px solid var(--warning);pointer-events:none}
+#editFrame span{position:absolute;left:50%;-webkit-transform:translateX(-50%);transform:translateX(-50%);bottom:0;background:var(--warning);color:#fff;font-size:.75em;font-weight:700;padding:2px 12px;border-radius:8px 8px 0 0;white-space:nowrap}
+#editBar{position:absolute;left:10px;right:10px;top:calc(62px + var(--safe-t));z-index:960;background:var(--surface);border-radius:var(--radius);padding:8px 10px;box-shadow:0 1px 6px rgba(60,64,67,.35)}
+#editHint{font-size:.8em;color:var(--text-2);white-space:pre-line;margin-top:6px}#editBar.adding #editHint{color:var(--warning);font-weight:700}
+#editBar .row>*{margin:2px 6px 2px 0}
+.tools{border-top:1px solid var(--border);margin-top:10px;padding-top:10px}
+.edpin{width:22px;height:22px;border-radius:50% 50% 50% 0;-webkit-transform:rotate(-45deg);transform:rotate(-45deg);background:var(--warning);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.modal-msg{color:var(--danger);min-height:1.4em;margin-top:6px;white-space:pre-wrap}
+#modal label{display:block;margin:10px 0 3px;color:var(--text-2);font-size:.88em}#modal input,#modal select{width:100%}#modal input[type=checkbox],#modal input[type=radio]{width:auto;-webkit-flex:none;flex:none}
+.gen{display:-webkit-flex;display:flex}.gen>div{-webkit-flex:1;flex:1;margin-right:8px}.gen>div:last-child{margin-right:0}
+.prev{color:var(--text-3);font-size:.85em;margin-top:6px}
+#editBar{z-index:1200}
+body.editing #sheet{max-height:calc(100% - var(--nav) - 150px)}
+/* 読み込み中: グレーにして、くるくるを出す */
+#adMask{position:absolute;left:0;right:0;bottom:0;z-index:30;background:transparent;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
+.spin{width:44px;height:44px;border-radius:50%;border:5px solid rgba(255,255,255,.7);border-top-color:var(--primary);-webkit-animation:spin .8s linear infinite;animation:spin .8s linear infinite}
+@-webkit-keyframes spin{to{-webkit-transform:rotate(360deg)}}@keyframes spin{to{transform:rotate(360deg)}}
+.sk{height:14px;border-radius:7px;background:var(--surface-3);margin:12px 0}.sk.short{width:55%}
+/* 切り替えスイッチ */
+.sw{-webkit-appearance:none;appearance:none;position:relative;width:48px;height:28px;border-radius:99px;border:0;background:var(--border-strong);outline:0;padding:0;cursor:pointer;-webkit-flex:none;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .15s}
+.sw:checked{background:var(--primary)}.sw:checked::after{left:23px}
+.dh{-webkit-align-items:center;align-items:center;margin-bottom:6px}.dh .btn{margin-right:10px}
+/* アカウント(100人でも見やすい一覧) */
+.tbar{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;margin:0 0 8px}.tbar>*{margin:3px 6px 3px 0}
+.tbar input[type=search]{-webkit-flex:1;flex:1;min-width:130px}
+.urow{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;border-top:1px solid var(--border);padding:8px 0}
+.urow .un{-webkit-flex:1;flex:1;min-width:150px}.urow .un b{display:block}.urow .un small{color:var(--text-3)}
+.urow .ug{min-width:96px;color:var(--text-2);font-size:.9em;margin-right:8px}
+.urow input,.urow select{margin:2px 6px 2px 0;max-width:100%}.urow.chg{background:var(--primary-soft)}
+.urow details{margin-left:auto}.urow details>summary{cursor:pointer;color:var(--primary);list-style:none;padding:4px 8px}
+.urow details .row{padding:6px 0}.cnts{color:var(--text-3);font-size:.85em}
+.chgrow{border-top:1px solid var(--border);padding:6px 0}.chgrow b{display:block}.chgrow span{color:var(--text-2);font-size:.9em}
+a.catbtn{text-decoration:none;box-sizing:border-box}a.catbtn.link{border-style:dashed}
+a.catbtn.link::after{content:"↗"}
+
+.edn{width:26px;height:26px;border-radius:50%;background:var(--warning);color:#fff;border:2px solid #fff;font-weight:700;text-align:center;line-height:22px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.edv{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid #ef6c00;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.edrv{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #d93025;box-shadow:0 1px 3px rgba(0,0,0,.4)}.edrm{width:11px;height:11px;border-radius:50%;background:#d93025;border:2px solid #fff;opacity:.8}
+.edm{width:12px;height:12px;border-radius:50%;background:#ef6c00;border:2px solid #fff;opacity:.8}
+#editBar .btn.on{background:var(--warning);color:#fff}
+/* v183: スナップ(磁石)とトポロジの切り替え。幅の狭い画面では、絵だけにする */
+.edtg svg{display:block;flex:none}.edtg span{margin-left:4px}#editBar .btn.edtg{padding:0 9px}
+@media (max-width:599px){.edtg span{display:none}#editBar .btn.edtg{padding:0;width:40px}}
+@media (max-width:359px){#editBar #edRdSnapBtn.edtg{width:34px}}
+#editBar .btn.edtg:not(.on){background:var(--surface-3,#e8eaed);color:var(--text-2)}
+.edv.tp{border-color:#1a73e8}
+.edsnap{width:100%;height:100%;box-sizing:border-box;border:3px solid #d500f9;background:rgba(213,0,249,.12)}.edsnap.e{border-radius:50%}
+.hrow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;margin:4px 0}.hrow b{width:24px}.hrow input{-webkit-flex:1;flex:1;margin-right:6px}.hrow select{width:40%}
+.addbox{background:var(--surface-2,#f1f3f4);border-radius:10px;padding:8px 10px;margin:8px 0}.addbox .row>*{margin:3px 6px 3px 0}
+.urow .row{margin-top:6px}
+.pcard{cursor:pointer}.pcard .chev{font-size:1.6em;color:var(--text-2);padding:0 6px}.homeq{width:100%;margin:6px 0 10px}
+.ptree .prow.child{margin-left:18px}.pgrp{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+.rn .tn{display:block;font-weight:400;font-size:.8em;color:var(--text-2)}
+
+.bpinw{background:none;border:0}
+.bpin{width:22px;height:22px;border-radius:50% 50% 50% 0;-webkit-transform:rotate(-45deg);transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.bpl{position:absolute;left:25px;top:0;white-space:nowrap;font-size:12px;font-weight:700;color:#202124;background:rgba(255,255,255,.88);padding:0 4px;border-radius:4px;pointer-events:none}
+.nolbl .bpl{display:none}
+
+.leaflet-control-attribution{font-size:8.5px!important;line-height:1.25!important;padding:0 4px!important}
+.leaflet-control-attribution a{font-size:inherit!important}
+.leaflet-control-attribution svg,.leaflet-control-attribution img{width:9px!important;height:6px!important}
+
+.tabs.fill{-webkit-flex-wrap:nowrap;flex-wrap:nowrap}.tabs.fill .tab{-webkit-flex:1;flex:1;min-width:0;text-align:center;padding:7px 2px;margin:3px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.92em}
+.subhead{margin:14px 4px 6px;font-weight:700;color:var(--text-2);font-size:.95em;border-bottom:1px solid var(--border);padding-bottom:3px}
+
+/* 戻る(区域の選択解除)ボタン: 旧GASと同じ位置・形 */
+#areaClearBtn{position:absolute;left:10px;top:calc(10px + var(--safe-t));z-index:1001;width:48px;height:46px;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:0;border:1px solid var(--border);border-radius:23px;background:var(--surface);color:var(--primary);box-shadow:var(--shadow-1);cursor:pointer}
+#areaClearBtn.hidden{display:none!important}
+#areaClearBtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+/* コンパス・現在地(旧GASと同じ) */
+.compass-btn svg{width:28px;height:28px;display:block;margin:0 auto}
+.compass-btn:disabled{opacity:.45}
+.compass-btn .ico-locate{display:none}
+.compass-btn.is-locate .ico-locate{display:block}
+.compass-btn.is-locate .ico-compass{display:none}
+.compass-btn.gps-active{color:var(--primary)}
+button.north-btn{position:fixed;z-index:950;opacity:.72;display:none;border:0;border-radius:50%;background:var(--surface);box-shadow:0 1px 6px rgba(60,64,67,.35);color:var(--text)}
+button.north-btn.show{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
+.map-hint{position:fixed;left:50%;top:58%;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);max-width:min(80vw,420px);background:rgba(32,33,36,.88);color:#fff;padding:10px 16px;border-radius:12px;font-size:.9em;z-index:3500;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center}
+.map-hint.show{opacity:1}
+.current-location-icon{background:transparent;border:0}
+.current-location-arrow{width:28px;height:28px;-webkit-transform-origin:50% 50%;transform-origin:50% 50%}
+/* 下部メニュー: 小さい画面は横幅いっぱい / 大きい画面は、楕円で中央(旧GASと同じ) */
+@media (min-width:900px){
+ #nav{left:50%;right:auto;bottom:14px;-webkit-transform:translateX(-50%);transform:translateX(-50%);width:min(560px,calc(100% - 32px));border-radius:999px;border:1px solid var(--border);height:var(--nav);padding-bottom:0;box-shadow:var(--shadow-2);overflow:hidden}
+ #nav button.on::before{display:none}
+ #nav button.on{background:rgba(26,115,232,.12);border-radius:999px;margin:6px 2px}
+ #home,#menu{bottom:calc(var(--nav) + 28px)}
+}
+
+/* ===== v29: 建物の詳細ウィンドウ(旧GASの見た目) ===== */
+#sheet{width:min(980px,100%);margin:0 auto;height:50%;min-height:110px;overflow:hidden;-webkit-transition:height .12s;transition:height .12s}
+#sheet.dragging{-webkit-transition:none;transition:none}
+#sheet .grip{height:22px;-webkit-flex:0 0 auto;flex:0 0 auto;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;cursor:ns-resize;touch-action:none}
+#sheet .grip i{display:block;width:44px;height:5px;border-radius:99px;background:var(--border-strong)}
+#sheet .head{-webkit-flex:0 0 auto;flex:0 0 auto;padding:0 16px 10px;touch-action:none}
+#sheet .head .name{font-size:1.35em;font-weight:900;line-height:1.3;overflow-wrap:anywhere}
+#sheet .head .row{-webkit-flex-wrap:nowrap;flex-wrap:nowrap}
+#sheet .ainline{font-size:.8em;color:var(--text-3);font-weight:700;text-align:right;max-width:38%}
+#sheet .xbtn{border:0;background:var(--surface-3);color:var(--text-2);width:36px;height:36px;border-radius:50%;font-size:1.3em;line-height:1;padding:0;cursor:pointer;-webkit-flex-shrink:0;flex-shrink:0}
+#sheet .tool{position:-webkit-sticky;position:sticky;top:-8px;z-index:3;background:var(--surface);padding:8px 0 6px;margin:-8px 0 6px;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}
+#sheet .tool .btn{margin-right:8px;min-height:36px}
+#sheet .tool .btn.dis{opacity:.45}
+#sheet .aptnote{white-space:pre-line}
+#sheet .locknote{background:var(--warning-soft);color:var(--warning);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-weight:700;font-size:.9em}
+#sheet .bmemo{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;white-space:pre-wrap;word-break:break-word}
+#sheet .bmemo span{font-weight:800;color:var(--text-3);font-size:.85em}
+#sheet .flabel{font-weight:900;color:var(--text-2);margin:6px 0 8px;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+#sheet .flabel::after{content:"";-webkit-flex:1;flex:1;height:1px;background:var(--border);margin-left:8px}
+#sheet .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));grid-gap:10px;margin-bottom:12px}
+#sheet .fgrid.in1{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+#sheet .fgrid.in3{grid-template-columns:1fr;grid-gap:0;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)}
+#sheet .room{margin:0;color:var(--text);padding:10px 12px}
+#sheet .fgrid.in3 .room{border:0;border-bottom:1px solid var(--border);border-left:6px solid var(--st-unvisited);border-radius:0;box-shadow:none}
+#sheet .fgrid.in3 .room:last-child{border-bottom:0}
+#sheet .fgrid.in3 .room{background-image:none}
+/* v182: 部屋のカード。背景の色 = 訪問状況(動作設定で決めた色)、枠の色 = 拒否・注意(地図の枠・凡例と同じ色) */
+#sheet .room.mk-reject,#sheet .fgrid.in3 .room.mk-reject{border-left-color:#b91c1c;box-shadow:inset 0 3px 0 #b91c1c,inset 0 -3px 0 #b91c1c,inset -3px 0 0 #b91c1c}
+#sheet .room.mk-caution,#sheet .fgrid.in3 .room.mk-caution{border-left-color:#ca8a04;box-shadow:inset 0 3px 0 #ca8a04,inset 0 -3px 0 #ca8a04,inset -3px 0 0 #ca8a04}
+#sheet .room .rlabel,#sheet .room .upd{color:var(--text-2);opacity:1}
+#sheet .mkb .badge{margin-left:0;color:#fff}#sheet .mkb .badge.rej{background:#b91c1c}#sheet .mkb .badge.cau{background:#a16207}
+#sheet .rhead{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+#sheet .rn{font-size:1.2em;font-weight:900;line-height:1.2;-webkit-flex:1;flex:1;min-width:0;overflow-wrap:anywhere}
+#sheet .rrow{margin-top:6px}
+#sheet .rlabel{font-size:.72em;font-weight:800;color:var(--text-3);letter-spacing:.04em}
+#sheet .rval{min-width:0}
+#sheet .rrow .memo{width:100%;margin:0;min-height:38px}
+#sheet .rrow.marks{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+#sheet .rrow.marks .chip{padding:3px 12px;margin:0 6px 0 0;font-size:.82em}
+#sheet .tn{font-size:.8em;opacity:.7;margin-left:6px}
+#sheet .upd{font-size:.7em;opacity:.65;margin-top:4px}
+#sheet select.rstatus{width:100%;min-height:40px}
+.spk{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:4px}
+.spk.n1{grid-template-columns:1fr}.spk.n2{grid-template-columns:repeat(2,1fr)}.spk.n4{grid-template-columns:repeat(4,1fr)}.spk.n5{grid-template-columns:repeat(5,1fr)}
+.spk.n4 .sp-btn,.spk.n5 .sp-btn{font-size:.78em;padding:2px 1px;white-space:nowrap}
+#sheet .fgrid.in3 .spk.n3{grid-template-columns:repeat(3,1fr)}
+.sp-btn{-webkit-appearance:none;appearance:none;margin:0;font-family:inherit;border:1.5px solid var(--border-strong);background:var(--surface);color:var(--text-2);border-radius:9px;min-height:38px;padding:2px 3px;font-size:.82em;font-weight:800;cursor:pointer;line-height:1.15}
+.sp-btn:active{-webkit-transform:scale(.96);transform:scale(.96)}
+.sp-btn:disabled{opacity:.5}
+.sp-btn.on{color:#fff}
+#sheet .room.picked{outline:2px dashed var(--primary);outline-offset:-2px}
+@media (min-width:900px){#sheet{bottom:calc(var(--nav) + 28px)}}
+/* ピン: 影・サークル */
+.pin-sh{-webkit-filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+i.pin-sh{box-shadow:0 1px 3px rgba(0,0,0,.45)}
+html.no-pin-shadow .pin-sh{-webkit-filter:none;filter:none;box-shadow:none!important}
+.pin-pie{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-sizing:border-box;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+html.no-pin-shadow .pin-pie{box-shadow:none}
+.pin-pie b{display:block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:#fff;color:#202124;font-size:11px;text-align:center;font-weight:900}
+/* 区域メニューの進み具合 */
+.pg{margin-top:6px}
+.pbar{display:-webkit-flex;display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--surface-3)}
+.pbar i{display:block;height:100%}
+.pmeta{margin-top:3px;font-size:.78em;color:var(--text-3);font-weight:600}
+.pchips{margin-top:6px}
+.pchip{display:inline-block;border-radius:99px;padding:1px 9px;margin:0 5px 4px 0;font-size:.74em;font-weight:800}
+.pchip.all{background:var(--surface-3);color:var(--text-2)}
+.pname{display:-webkit-flex;display:flex;-webkit-align-items:baseline;align-items:baseline}
+.pname b{-webkit-flex:1;flex:1;min-width:0}
+.pname .pct{font-weight:900;color:var(--primary);margin-left:8px}
+/* 設定画面 */
+.setrow{padding:10px 0;border-top:1px solid var(--border)}
+.setrow:first-of-type{border-top:0}
+.setrow .tt{font-weight:800}
+.setrow .ds{font-size:.82em;color:var(--text-3);margin:2px 0 6px}
+.segrow{display:-webkit-flex;display:flex;background:var(--surface-3);border-radius:12px;padding:3px}
+.segrow button{-webkit-flex:1;flex:1;border:0;background:transparent;border-radius:9px;min-height:38px;color:var(--text-2);font-weight:800;cursor:pointer;padding:2px 4px;font-size:.88em}
+.segrow button.on{background:var(--primary);color:#fff}
+.swrow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.swrow .tx{-webkit-flex:1;flex:1;min-width:0;padding-right:10px}
+.switch{position:relative;width:48px;height:28px;-webkit-flex-shrink:0;flex-shrink:0}
+.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;z-index:2;cursor:pointer}
+.switch i{position:absolute;left:0;top:0;right:0;bottom:0;border-radius:99px;background:var(--border-strong);-webkit-transition:background .15s;transition:background .15s}
+.switch i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;-webkit-transition:-webkit-transform .15s;transition:transform .15s}
+.switch input:checked+i{background:var(--primary)}
+.switch input:checked+i::after{-webkit-transform:translateX(20px);transform:translateX(20px)}
+.fsr{display:grid;grid-template-columns:repeat(6,1fr);grid-gap:4px;padding:4px;border-radius:12px;background:var(--surface-3)}
+.fsr button{border:0;background:transparent;border-radius:9px;min-height:50px;color:var(--text-2);font-weight:800;cursor:pointer;padding:4px 0}
+.fsr button.on{background:var(--primary);color:#fff}
+.vsrow{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;border:1px solid var(--border);border-radius:12px;padding:8px;margin-bottom:8px;background:var(--surface-2)}
+.vsrow>*{margin:3px 6px 3px 0}
+.vsrow input[type=text]{width:7.5em}
+.vsrow input[type=color]{width:38px;height:34px;padding:2px}
+.vsrow label{font-size:.82em;white-space:nowrap}
+.qrbox{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;margin:8px auto 10px;width:200px;height:200px;border-radius:14px;background:#fff;border:1px solid var(--border);overflow:hidden}
+.qrbox img{display:block;width:100%;height:100%;image-rendering:pixelated}
+#sheet .tool .btn:not(.primary){background:var(--surface-3);color:var(--text)}
+
+/* ===== v30: 管理ウィンドウ(旧GASと同じ: 下のメニューは出したまま、上に重ねる窓) ===== */
+#admin{position:fixed;left:0;right:0;margin:0 auto;width:min(640px,100%);top:calc(10px + var(--safe-t));bottom:calc(var(--nav) + var(--safe-b));z-index:1500;border-radius:var(--radius-l);box-shadow:var(--shadow-2);overflow:hidden}
+@media (min-width:900px){#admin{bottom:calc(var(--nav) + 28px)}}
+#admin .mhead{padding-top:12px}
+#admin .mbody{padding-bottom:24px}
+.adwelcome{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin:0 12px 10px;padding:10px 12px;font-weight:800}
+.tabs.grid{display:grid;grid-template-columns:repeat(4,1fr);grid-gap:4px;margin:0 12px 10px;padding:6px;background:var(--surface-3);border-radius:var(--radius);box-shadow:var(--shadow-1)}
+.tabs.grid .tab{margin:0;border:0;background:transparent;border-radius:99px;padding:9px 2px;text-align:center;font-size:.86em;white-space:nowrap}
+.tabs.grid .tab.on{background:var(--primary);color:#fff}
+.plegend{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;font-size:.78em;color:var(--text-2);padding:2px 4px 6px}
+.plegend span{margin-right:12px;white-space:nowrap}
+.plegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+#sheet .memotxt{white-space:pre-wrap;word-break:break-word;font-size:.9em}
+
+#boot{-webkit-flex-direction:column;flex-direction:column}
+.bootbox{text-align:center}.bootbox .spin{margin:0 auto 10px;border-color:var(--border);border-top-color:var(--primary)}
+.bootimg{width:72px;height:72px;margin:0 auto 10px;background:center/contain no-repeat;-webkit-animation:spin 1.2s linear infinite;animation:spin 1.2s linear infinite}
+
+.htabs{display:-webkit-flex;display:flex;background:var(--surface-3);border-radius:99px;padding:3px;margin:0 0 10px}
+.htabs button{-webkit-flex:1;flex:1;border:0;background:transparent;border-radius:99px;min-height:38px;font-weight:800;color:var(--text-2);cursor:pointer}
+.htabs button.on{background:var(--primary);color:#fff}
+.hlist{list-style:none;margin:0 0 8px;padding:0}
+.hlist li{display:-webkit-flex;display:flex;padding:8px 0}
+.hnum{-webkit-flex:0 0 26px;flex:0 0 26px;width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;text-align:center;line-height:26px;font-weight:800;margin-right:10px}
+.hico{-webkit-flex:0 0 30px;flex:0 0 30px;font-size:1.3em;margin-right:8px;text-align:center}
+.htt{font-weight:800}.hds{font-size:.9em;color:var(--text-2);line-height:1.6}
+.hlegend{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:4px 0}
+.hlegend span{margin-right:12px;white-space:nowrap}.hlegend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px}
+
+#loading{position:fixed;left:0;top:0;right:0;bottom:0;z-index:7000;background:rgba(0,0,0,.22);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
+#loading .spin{width:56px;height:56px;border:6px solid rgba(255,255,255,.75);border-top-color:var(--primary)}
+#loading .bootimg{margin:0}
+
+/* 編集ボタン: 旧GASと同じく、上のバーに並べた「編集」ボタン(コンパスと重ならない) */
+#appScreen.has-edit #hdr{right:142px}
+
+/* ===== v30: 上の検索バー・左下の＋−・マップ切り替え ===== */
+#hdr input#hdrQ{-webkit-flex:1;flex:1;min-width:0;border:0;background:transparent;padding:0 4px;height:40px;font-weight:600;outline:0}
+#hdr input#hdrQ:focus{outline:0}
+#hdrRes{position:absolute;left:10px;right:66px;top:calc(60px + var(--safe-t));z-index:1001;max-height:50%;overflow:auto;background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow-2);-webkit-overflow-scrolling:touch}
+#appScreen.has-edit #hdrRes{right:142px}
+#hdrRes button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);background:transparent;padding:11px 14px;font-weight:700;cursor:pointer}
+#hdrRes button small{color:var(--text-3);font-weight:600;margin-left:6px}
+#hdrRes .none{padding:12px 14px;color:var(--text-3)}
+.leaflet-bottom.leaflet-left{margin-bottom:6px}
+.leaflet-control-zoom{border:0!important;border-radius:23px!important;overflow:hidden;box-shadow:0 1px 6px rgba(60,64,67,.35)!important}
+.leaflet-control-zoom a{width:44px!important;height:40px!important;line-height:40px!important;font-size:22px!important;background:var(--surface)!important;color:var(--text)!important}
+#layerBtn{left:10px;right:auto;bottom:112px;top:auto}
+#layerMenu{position:absolute;left:62px;bottom:112px;z-index:1002;background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow-2);padding:6px;min-width:190px}
+#layerMenu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:10px 12px;border-radius:10px;font-weight:700;cursor:pointer;color:var(--text)}
+#layerMenu button.on{background:var(--primary-soft);color:var(--primary)}
+.bld{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;border:1px solid var(--border);background:var(--surface-2);border-radius:12px;padding:9px 12px;margin:6px 0 0 14px;cursor:pointer}
+.bld b{color:var(--primary-strong)}
+.xchev{border:0;background:transparent;color:var(--text-3);font-size:1.1em;padding:4px 8px;cursor:pointer}
+
+/* v31: 旧GASと同じ — 建物詳細は最前面、開いている間は下のバーが下へ隠れる。メニューは下からスッと出る */
+#nav{-webkit-transition:-webkit-transform .2s ease;transition:transform .2s ease}
+body.detail-open #nav{-webkit-transform:translateY(110%);transform:translateY(110%)}
+#sheet{position:fixed;bottom:0;z-index:3500;max-height:calc(100% - 70px);padding-bottom:var(--safe-b)}
+body.editing #sheet{max-height:calc(100% - 150px)}
+@-webkit-keyframes sheetUp{from{opacity:.4;-webkit-transform:translateY(24px)}to{opacity:1;-webkit-transform:none}}
+@keyframes sheetUp{from{opacity:.4;transform:translateY(24px)}to{opacity:1;transform:none}}
+#home:not(.hidden),#menu:not(.hidden),#admin:not(.hidden){-webkit-animation:sheetUp .22s ease;animation:sheetUp .22s ease}
+html.lite #home,html.lite #menu,html.lite #admin{-webkit-animation:none!important;animation:none!important}
+
+/* v32: ①ウィンドウの下も丸く ⑧地図は画面の一番下まで ⑪テーマ(data-ui) */
+#map,#editFrame{bottom:0}
+#home,#menu{bottom:calc(var(--nav) + var(--safe-b) + 10px);border-radius:var(--radius-l)}
+#admin{bottom:calc(var(--nav) + var(--safe-b) + 10px)}
+@media (min-width:900px){#home,#menu,#admin{bottom:calc(var(--nav) + 28px)}body.detail-open #nav{-webkit-transform:translate(-50%,160%);transform:translate(-50%,160%)}}
+
+/* v32: 地図の下の部品は、下のバーの上に。マップ切り替えは旧GASと同じ形(ウィンドウで選ぶ) */
+.leaflet-bottom.leaflet-left{margin-bottom:calc(var(--nav) + var(--safe-b) + 10px)}
+.leaflet-bottom.leaflet-right{margin-bottom:calc(var(--nav) + var(--safe-b))}
+@media (min-width:900px){.leaflet-bottom.leaflet-left{margin-bottom:calc(var(--nav) + 30px)}.leaflet-bottom.leaflet-right{margin-bottom:calc(var(--nav) + 26px)}#layerBtn{bottom:calc(var(--nav) + 128px)!important}}
+#layerBtn{left:10px;right:auto;top:auto;width:44px;height:44px;border-radius:var(--radius-s);bottom:calc(var(--nav) + var(--safe-b) + 108px);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:0}
+.maplayer-row{display:-webkit-flex;display:flex;-webkit-justify-content:space-around;justify-content:space-around;-webkit-align-items:flex-start;align-items:flex-start;padding:8px 0}
+.maplayer-opt{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;-webkit-flex:1 1 0;flex:1 1 0;min-width:0;padding:0 2px;margin:0;border:0;background:none;color:var(--text-2);font-size:.85em;font-weight:700;line-height:1.3;text-align:center;cursor:pointer}
+.maplayer-opt>span+span{margin-top:8px}
+.maplayer-sw{display:block;width:64px;height:64px;border-radius:16px;overflow:hidden;border:3px solid transparent;background:var(--surface-3)}
+.maplayer-sw svg{display:block;width:100%;height:100%}
+.maplayer-opt.active{color:var(--primary)}.maplayer-opt.active .maplayer-sw{border-color:var(--primary)}
+/* v32: 文字の大きさ・字体・ボタンの触り心地を旧GAS(テーマ1)に合わせる */
+html[data-font="1"]{--fs:13px}html[data-font="2"]{--fs:15px}html[data-font="3"]{--fs:16px}html[data-font="4"]{--fs:18px}html[data-font="5"]{--fs:20px}html[data-font="6"]{--fs:22px}
+html,body{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+input[type="text"],input[type="password"],input[type="number"],input[type="date"],input[type="search"],input[type="email"],input:not([type]),textarea,select{font-size:max(16px,var(--fs))}
+.btn{-webkit-transition:-webkit-transform .08s ease,background .15s ease;transition:transform .08s ease,background .15s ease}
+.btn:active{-webkit-transform:scale(.97);transform:scale(.97)}
+.btn:disabled{cursor:not-allowed;-webkit-transform:none;transform:none}
+.btn.secondary{background:var(--surface-3);color:var(--text)}
+
+/* v33: 旧GASのテーマ2・3の並べ方(色や形はテーマ1と同じ) */
+#hamBtn,#searchFab,.menu-back,.menu-home-grid{display:none}
+.menu-home-grid{grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.menu-tile{appearance:none;-webkit-appearance:none;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:var(--radius-l);min-height:92px;padding:14px;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:flex-start;align-items:flex-start;-webkit-justify-content:space-between;justify-content:space-between;text-align:left;cursor:pointer;font-family:inherit}
+.menu-tile:active{-webkit-transform:scale(.98);transform:scale(.98)}
+.menu-tile-icon{width:36px;height:36px;border-radius:10px;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;background:#e8f0fe;color:#1a73e8}
+.menu-tile-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.menu-tile-title{font-weight:900}.menu-tile-sub{font-size:.8em;color:var(--text-3)}
+.menu-tile.tile-admin .menu-tile-icon{background:#fdecea;color:#d93025}.menu-tile.tile-help .menu-tile-icon{background:#fff3e0;color:#ef6c00}
+html[data-theme="dark"] .menu-tile-icon{background:#1d2f4a;color:#8ab4f8}
+/* テーマ2: 上のバーなし。ボタンは右下(下から ◎・編集・🔍)。ズームは横向きで、その上にピンの色の説明 */
+/* テーマ3: 上に幅いっぱいのバー。メニューは左から出るタイル型。下のバーなし */
+html[data-ui="3"]{--nav:0px}
+html[data-ui="3"] #nav{display:none!important}
+html[data-ui="3"] #hamBtn{display:block;position:absolute;left:6px;top:calc(7px + var(--safe-t));z-index:1002;width:42px;height:42px;border:0;border-radius:10px;background:transparent;color:var(--text);font-size:22px;cursor:pointer}
+html[data-ui="3"] #hdr{left:0!important;right:0;top:0;height:calc(56px + var(--safe-t));padding:var(--safe-t) 136px 0 52px;border-radius:0;box-shadow:0 1px 6px rgba(0,0,0,.06);border-bottom:1px solid var(--border);z-index:1001}
+html[data-ui="3"] body.area-chosen #hdr{padding-left:106px}
+html[data-ui="3"] #areaClearBtn{left:50px;top:calc(7px + var(--safe-t));width:44px;height:42px;border:0;box-shadow:none;background:transparent}
+html[data-ui="3"] #syncBadge{position:absolute;right:60px;top:calc(var(--safe-t) + 16px)}
+html[data-ui="3"] #locBtn{top:calc(5px + var(--safe-t))!important;right:8px;width:44px;height:44px;box-shadow:none;border:1.5px solid var(--border)}
+html[data-ui="3"] #hdrRes{left:8px;right:8px;top:calc(60px + var(--safe-t))}
+html[data-ui="3"] .leaflet-top{top:calc(56px + var(--safe-t) + 8px)}
+html[data-ui="3"] #home,html[data-ui="3"] #menu,html[data-ui="3"] #admin{left:0;right:auto;margin:0;width:min(460px,100%);top:0;bottom:0;border-radius:0;z-index:2600}
+html[data-ui="3"] #menu .menu-back,html[data-ui="3"] #home .menu-back,html[data-ui="3"] #admin .menu-back{display:inline-block;border:0;background:transparent;color:#1a73e8;font-weight:800;padding:6px 8px;cursor:pointer}
+html[data-ui="3"] #menu .mhead{padding-top:calc(10px + var(--safe-t))}
+html[data-ui="3"] .menu-home-grid{display:grid}
+html[data-ui="3"] #menu .mhead .t{-webkit-flex:1;flex:1}
+html[data-ui="3"] #sheet{bottom:0}
+@media (min-width:900px){html[data-ui="3"] #sheet{left:auto;right:0;top:calc(56px + var(--safe-t));width:460px;max-height:none;height:auto!important;border-radius:0;border-left:1px solid var(--border)}}
+/* v34: 旧GAS(テーマ1)の余白・大きさ・色づかいに、全体をそろえる */
+.mhead{padding:14px 16px 6px;min-height:0}
+.mhead .t{font-weight:900;font-size:1.06em;letter-spacing:.02em;padding:0}
+.mhead button{width:36px;height:36px;color:var(--text-2);font-size:1.25em;line-height:1}
+.menu-user-box{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;margin:6px 16px 10px;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+.menu-user-box .un{font-weight:800;overflow-wrap:anywhere}
+.menu-user-box .uh{font-size:.8em;color:var(--text-3);font-weight:400;margin-top:2px}
+.menu-user-box .un .uh{margin:0}
+.tabs{padding:2px 16px 8px}
+.mbody{padding:4px 16px calc(24px + var(--safe-b))}
+#home .mbody{margin:0 16px 14px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);-webkit-flex:1 1 auto;flex:1 1 auto}
+#home .tabs{padding-left:16px}
+.ptool{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;margin:2px 0 8px}
+.ptool .pnote{font-size:.78em;color:var(--text-3);line-height:1.5;-webkit-flex:1;flex:1;padding-right:8px}
+.btn.secondary.small{min-height:34px}
+/* 区域の行(旧GASの進み具合の行) */
+#home .mbody .card{padding:9px 11px;border-radius:10px;margin:0 0 8px}
+#home .mbody .card.inuse{border-left:4px solid var(--success)}
+#home .mbody .card .row{-webkit-align-items:baseline;align-items:baseline}
+#home .mbody .card .row>*{margin:0 8px 0 0}
+#home .mbody .card .row .btn{margin:0 6px 0 0;-webkit-align-self:center;align-self:center}
+#home .mbody .card .pname b{font-weight:800;font-size:.93em;overflow-wrap:anywhere}
+#home .mbody .card .pname .pct{font-size:1em;font-weight:900;margin-left:8px}
+#home .mbody .card .pbar{height:10px;margin:6px 0 3px}
+#home .mbody .card .badge{margin-left:8px;padding:1px 9px;border-radius:999px;font-size:.7em;font-weight:800}
+#home .mbody .card .note{font-size:.78em;font-weight:600;line-height:1.5}
+#home .plegend{padding:0 0 8px}
+.subhead{margin:12px 2px 8px;padding:0 0 0 10px;border:0;font-size:.85em;font-weight:900;color:var(--text-2);letter-spacing:.04em;position:relative}
+.subhead::before{content:"";position:absolute;left:0;top:50%;margin-top:-7px;width:4px;height:14px;border-radius:2px;background:var(--primary)}
+/* 見出し・カード・入力欄 */
+.card{padding:14px;margin:0 0 12px}
+.card h3{margin:0 0 10px;font-size:.85em;font-weight:900;color:var(--text-2);letter-spacing:.04em;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+.card h3::before{width:4px;height:14px;margin-right:8px;vertical-align:0}
+.card input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),.card select{border:1.5px solid var(--border);border-radius:var(--radius-s)}
+.card select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' stroke='%237c8885' stroke-width='2' fill='none' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
+input:focus,select:focus,textarea:focus{border-color:var(--primary)!important;box-shadow:0 0 0 3px var(--primary-soft)!important;outline:0}
+.note{line-height:1.6}
+.badge{border-radius:999px;font-weight:800}
+
+/* v35: 設定の項目ボタンは丸角(旧GASと同じ) */
+.segrow{display:-webkit-flex;display:flex;background:var(--surface-3);border-radius:999px;padding:3px}
+.segrow button{-webkit-flex:1;flex:1;border:0;background:transparent;border-radius:999px;min-height:40px;padding:0 6px;font-weight:700;color:var(--text-2);cursor:pointer;font-size:.9em}
+.segrow button.on{background:var(--primary);color:var(--on-primary)}
+.fsr{display:-webkit-flex;display:flex;background:var(--surface-2);border:1px solid var(--border);border-radius:16px;padding:3px}
+.fsr button{-webkit-flex:1;flex:1;border:0;background:transparent;border-radius:12px;min-height:46px;color:var(--text-2);font-weight:700;cursor:pointer}
+.fsr button.on{background:var(--primary);color:var(--on-primary)}
+.setrow{padding:10px 0;border-top:0;border-bottom:0}
+.setrow .tt{font-weight:800;margin-bottom:8px;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between}
+.setrow .cntb{font-size:.8em;font-weight:700;color:var(--text-2);background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:1px 10px}
+.namerow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+.namerow .tt{margin-bottom:2px}
+
+/* 報告・ヘルプ・設定・区域・管理の窓を、同じ作りにそろえる(旧GAS) */
+.subcard{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:12px;margin:10px 0}
+.subcard .fl{font-weight:800;font-size:.85em;color:var(--text-2);margin:8px 0 6px}
+.subcard .fl:first-child{margin-top:0}
+.subcard select,.subcard input,.subcard textarea{width:100%;border-radius:999px;min-height:46px;padding:10px 14px}
+.subcard textarea{border-radius:14px;min-height:110px}
+.req{display:inline-block;background:var(--danger);color:#fff;border-radius:999px;font-size:.75em;padding:0 8px;margin-left:6px}
+.btn.secondary{border:1px solid var(--border)}
+#menu .btn.primary.grow,#menu .btn.secondary.grow{border-radius:999px;min-height:48px}
+#menu .mbody,#admin .mbody{padding-top:2px}
+
+/* 区域カード: 親は左に色、子は薄い色。使用期間は右下 */
+.pm2{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-justify-content:space-between;justify-content:space-between}
+.pm2 .pper{margin-left:auto;text-align:right}
+.pkids .card.inuse{border-left-color:rgba(24,128,56,.38)}
+.tprog{margin-top:6px}.tprog .pbar{margin:2px 0 3px}
+
+.loadbox{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;padding:36px 0}
+.loadbox .spin,.loadbox .bootimg{width:44px;height:44px;margin-bottom:10px}
+.loadbox .spin{border-color:var(--border);border-top-color:var(--primary)}
+.cspin{-webkit-animation:spin .8s linear infinite;animation:spin .8s linear infinite}
+/* v36: 区域カードは全体を押すと建物一覧(グラフ付き)。開いたカードは枠で目立たせる。更新中は回るアイコン */
+.card.tap{cursor:pointer}
+.card.tap.open{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft,rgba(46,125,50,.18))}
+.card.tap .bld{cursor:pointer}
+.tabs.sub{padding-top:0}
+.ptool .btn{display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;gap:6px}
+.ptool .btn .cspin{width:16px;height:16px}
+#syncBadge{cursor:pointer}
+
+/* v38: コンパスの針は中心(16,16)を軸に回す。ダークモードは地図の色を反転 */
+.compass-btn .compass-needle{transform-origin:16px 16px;transform-box:view-box}
+html[data-theme="dark"] .leaflet-tile-pane{-webkit-filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9);filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+/* v39: 管理メニューの区域管理を、区域メニューのカードと同じ見た目に */
+#admin .prow{padding:9px 11px;border-radius:10px;margin:0 0 8px}
+#admin .prow .pn{font-weight:800;font-size:.93em;overflow-wrap:anywhere}
+#admin .prow .pp{font-weight:900;font-size:1em}
+#admin .prow .badge{margin-left:8px;padding:1px 9px;border-radius:999px;font-size:.7em;font-weight:800}
+#admin .prow .pbar{height:10px;margin:6px 0 3px}
+#admin .prow .pm{font-size:.78em;font-weight:600;line-height:1.5;-webkit-flex-wrap:wrap;flex-wrap:wrap;gap:0 8px}
+#admin .prow .pm span:last-child{margin-left:auto;text-align:right}
+.menu-user-box .gright{margin:0 0 0 auto;padding-left:10px;font-size:.85em;font-weight:700;color:var(--text-2);text-align:right}
+/* v40: 地図の種類は、幅がせまい端末では2×2で並べる。雲マークの三択 */
+@media (max-width:440px){.maplayer-row{display:grid;grid-template-columns:1fr 1fr;grid-gap:14px 8px}}
+.cloudopts{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;gap:8px;margin:10px 0}
+.cloudopts .btn{width:100%;text-align:center}
+
+/* v48: 読み込み画面(旧GASと同じ: 全面を背景色で覆い、文字→回転する画像) / 編集モードの赤枠 / ヘルプウィンドウ */
+.bootbox{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;gap:14px}
+.bootbox .bootmsg{font-weight:800;color:var(--text-2)}
+.bootbox .spin,.bootbox .bootimg{margin:0}
+#editFrame{position:fixed;left:0;right:0;top:0;bottom:0;z-index:6500;border:4px solid #d93025;pointer-events:none}
+#editFrame span{background:#d93025;top:0;bottom:auto;border-radius:0 0 8px 8px}
+#map,#editFrame{bottom:0}
+#helpWin{position:fixed;left:0;right:0;top:0;bottom:0;z-index:6200;background:var(--bg);overflow:auto;padding:12px;padding-top:calc(12px + env(safe-area-inset-top,0px))}
+#helpWin.hidden{display:none}
+#helpWin .mhead{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;margin-bottom:8px}
+#helpWin .mhead .t{-webkit-flex:1;flex:1;font-size:1.2em;font-weight:800}
+
+/* v49: 親区域と子区域を1つの枠で囲む(区域メニュー・区域一覧・管理の区域管理で共通) */
+.pgroup{border:2px solid var(--primary);border-radius:16px;padding:6px;margin:8px 0 12px;background:rgba(46,125,50,.05)}
+.pgroup>.pcard,.pgroup>.pgrp{margin-top:0}
+.pgroup .pkids{margin-left:14px;margin-top:6px}
+.pgroup .pkids>.card:last-child{margin-bottom:0}
+.ptree .pgroup .prow.child{margin-left:0}
+#mapLoading{position:fixed;left:0;right:0;top:0;bottom:0;z-index:3000;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;pointer-events:none}
+#mapLoading.hidden{display:none}
+#mapLoading .loadbox{background:var(--bg);border-radius:16px;padding:18px 26px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.area-label.parent-label{background:#1557b0;color:#fff;font-size:1.02em}
+
+/* v51 */
+.menu-user-box .gsp{display:inline-block;width:.55em}
+.leaflet-control-attribution{font-size:10px!important;line-height:1.35!important;padding:1px 6px!important;background:rgba(255,255,255,.75)!important;border-radius:6px 0 0 0}
+html[data-theme="dark"] .leaflet-control-attribution{background:rgba(24,33,32,.8)!important}
+#sheet .mkb{margin-top:3px}
+#sheet .rmark{margin-left:6px;max-width:8em;font-size:.85em}
+.area-label.lb-use{color:#137333}.area-label.lb-gray{color:#5f6368}
+.area-label.parent-label{background:#1557b0;color:#fff}.area-label.parent-label.lb-use{background:#188038;color:#fff}.area-label.parent-label.lb-gray{background:#5f6368;color:#fff}
+#panelBack{display:none;position:fixed;left:0;right:0;top:0;bottom:0;z-index:1400;background:transparent}
+#home:not(.hidden)~#panelBack,#menu:not(.hidden)~#panelBack{display:block}
+
+/* v52: 著作権表示は旧GASと同じ位置(下のバーのすぐ上。横長の画面では下から14px) / 凡例は著作権表示と重ならない */
+.leaflet-bottom.leaflet-right{margin-bottom:calc(var(--nav) + var(--safe-b))}
+@media (min-width:900px){.leaflet-bottom.leaflet-right{margin-bottom:14px}}
+#legend{bottom:calc(var(--nav) + var(--safe-b) + 40px)}
+
+/* v61: 親区域を開いたときの見た目を、アパートを開いたときと同じにする(1つの枠・中の子区域は薄い色のカード) */
+#home .pgroup{border:1px solid var(--primary);box-shadow:0 0 0 2px var(--primary-soft,rgba(46,125,50,.18));border-radius:var(--radius);padding:14px;margin:0 0 12px;background:var(--surface)}
+#home .pgroup>.pcard{border:0;background:none;box-shadow:none;padding:0;margin:0 0 4px}
+#home .pgroup .pkids{margin-left:14px;margin-top:6px}
+#home .pgroup .pkids>.card{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:9px 12px;margin:6px 0 0}
+#home .pgroup .pkids>.card b{color:var(--primary-strong)}
+#home .mbody .pgroup>.pcard.inuse,#home .mbody .pgroup>.pcard{border:0;padding:0}
+#home .mbody .pgroup .pkids>.card.inuse{border:1px solid var(--border)}
+#home .mbody .pgroup.inuse{border-left:4px solid var(--success)}
+.ptool .onlyuse{margin-left:auto}
+
+/* v64: メニューの見出しを1行に(タイトル 左端 / ユーザー名 / グループ名 右端)。狭い画面では2行 */
+.mhead .mhuser{margin-left:auto;padding:0 6px 0 10px;font-size:.88em;color:var(--text-2);text-align:right;overflow-wrap:anywhere}
+.mhead .mhuser b{font-weight:800;color:var(--text)}
+.mhead .mhuser .mhsl{margin:0 .3em;color:var(--text-3)}
+.mhead .t{-webkit-flex:0 1 auto;flex:0 1 auto}
+@media (max-width:440px){.mhead{flex-wrap:wrap}.mhead .t{flex:1 1 auto}.mhead .mhuser{order:5;flex:1 0 100%;margin:2px 0 0;padding:0 4px;text-align:right}}
+/* 使用中の小さな区域: 左端に緑(旧GASと同じ) */
+#home .mbody .pgroup .pkids>.card.inuse{border-left:4px solid var(--success)}
+
+/* v65: 開いている(展開中の)カードに色を付ける(旧GASの「area-toggle.active」と同じ考え方) */
+#home .card.tap.open,#home .pgroup{background:var(--primary-soft,rgba(46,125,50,.10))}
+#home .card.tap.open .pname b,#home .card.tap.open>.row b,#home .pgroup>.pcard .pname b{color:var(--primary-strong)}
+#home .pgroup .pkids>.card,#home .card.tap.open .bld{background:var(--surface)}
+html[data-theme="dark"] #home .card.tap.open,html[data-theme="dark"] #home .pgroup{background:#233a5e}
+
+/* v66: 一覧が長いタブ(会衆)で、見出しやタブが縮んで高さが変わらないように固定 */
+#home .mhead,#home>.tabs,#menu .mhead,#menu>.tabs,#admin .mhead,#admin>.tabs{-webkit-flex:0 0 auto;flex:0 0 auto}
+#editBar .row.edend{justify-content:flex-end}#editBar .row.edend>*{margin-right:0;margin-left:6px}
+#editBar .row.edmain{-webkit-flex-wrap:nowrap;flex-wrap:nowrap}
+#editBar .row.edmain>*{-webkit-flex:1 1 0;flex:1 1 0;margin-right:6px;padding-left:4px;padding-right:4px;white-space:nowrap}
+#editBar .row.edmain>*:last-child{margin-right:0}
+#editBar #edRow2.five{-webkit-flex-wrap:wrap;flex-wrap:wrap}#editBar #edRow2.five>*{-webkit-flex:1 1 28%;flex:1 1 28%}
+@media (min-width:600px){#editBar #edRow2.five{-webkit-flex-wrap:nowrap;flex-wrap:nowrap}#editBar #edRow2.five>*{-webkit-flex:1 1 0;flex:1 1 0}}
+#edRdTypes{white-space:nowrap}#edRdTypes .btn+.btn{margin-left:4px}
+#editBar .row.edend #edUndoBtn{margin-right:auto;margin-left:0}
+#sheet .rn .rnm{width:62%;font-weight:800;font-size:.9em}
+#sheet .rn .rfl{width:30%;margin-left:4px;font-size:.9em}
+
+/* v75: 管理・編集メニューも、ほかのメニュー(区域・設定)と同じ大きさ・位置に */
+#admin{top:calc(64px + var(--safe-t));bottom:calc(var(--nav) + var(--safe-b) + 10px);width:min(640px,100%);border-radius:var(--radius-l)}
+@media (min-width:900px){#admin{bottom:calc(var(--nav) + 28px)}}
+html[data-ui="3"] #admin{top:0;bottom:0;width:min(460px,100%);border-radius:0}
+#admin .mhead{padding-top:14px}
+/* v75: 狭い画面でも、タイトルとユーザー名/グループ名を1行に(入りきらない分は…で省略) */
+@media (max-width:440px){.mhead{flex-wrap:nowrap}.mhead .t{flex:0 1 auto;white-space:nowrap;min-width:0}.mhead .mhuser{order:0;flex:1 1 0;min-width:0;margin:0;padding:0 2px 0 6px;font-size:.78em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}}
+#sheet .body{-webkit-flex:1 1 auto;flex:1 1 auto;min-height:0}
+
+/* v77: 文字の大きさを旧GASと同じ6段階(2〜7)に。本文は 15・16・18・20・22・24px */
+html[data-font="1"],html[data-font="2"]{--fs:15px}html[data-font="3"]{--fs:16px}html[data-font="4"]{--fs:18px}html[data-font="5"]{--fs:20px}html[data-font="6"]{--fs:22px}html[data-font="7"]{--fs:24px}
+
+/* v78: アカウントのグループタブは、幅に収まらないときは2段に折り返す(文字を省略しない) */
+#acTabs.tabs.fill{-webkit-flex-wrap:wrap;flex-wrap:wrap}
+#acTabs.tabs.fill .tab{-webkit-flex:1 1 auto;flex:1 1 auto;min-width:4.2em;padding:7px 10px;overflow:visible;text-overflow:clip;white-space:nowrap}
+/* v78: テーマ3の「‹ メニュー」が縦に崩れるのを直す */
+html[data-ui="3"] #menu .mhead .menu-back,html[data-ui="3"] #home .mhead .menu-back,html[data-ui="3"] #admin .mhead .menu-back{width:auto;height:auto;border-radius:8px;white-space:nowrap;-webkit-flex:0 0 auto;flex:0 0 auto;margin:0 6px 0 -4px;padding:6px 8px;font-size:.95em;line-height:1.2}
+html[data-ui="3"] #menu .mhead .t{white-space:nowrap}
+
+/* v83 読み込み中(操作を受け付けない間)は、画面全体を薄く白くする */
+#loading{background:rgba(255,255,255,.62)!important;-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px)}
+#loading .spin{border-color:rgba(0,0,0,.12);border-top-color:var(--primary)}
+
+/* v93: 区域を選んでいないあいだは凡例を出さない / ダークモードでも衛星写真は色を変えない */
+body:not(.area-chosen) #legend{display:none!important}
+html[data-theme="dark"][data-sat="1"] .leaflet-tile-pane{-webkit-filter:none!important;filter:none!important}
+
+/* v93: 「読み込み中...」の文字とくるくるは、どの場面でも、同じ組み合わせ・同じ大きさ(旧GASと同じ: 文字が上、輪は56px、ロゴ画像は92px) */
+.loadbox,.bootbox{display:-webkit-flex!important;display:flex!important;-webkit-flex-direction:column!important;flex-direction:column!important;-webkit-align-items:center!important;align-items:center!important;gap:14px!important;padding:0!important;text-align:center}
+.loadbox .note,.bootbox .bootmsg{font-weight:800!important;color:var(--text-2)!important;font-size:1em!important;margin:0!important;-webkit-order:-1;order:-1}
+.spin,#loading .spin,.loadbox .spin,.bootbox .spin{width:56px!important;height:56px!important;box-sizing:border-box;border-radius:50%;border:5px solid var(--border)!important;border-top-color:var(--primary)!important;margin:0!important;-webkit-animation:spin .9s linear infinite!important;animation:spin .9s linear infinite!important}
+.bootimg,#loading .bootimg,.loadbox .bootimg,.bootbox .bootimg{width:92px!important;height:92px!important;margin:0!important}
+#loading .loadbox{background:var(--bg);border-radius:16px;padding:20px 28px!important;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+#mapLoading .loadbox{padding:20px 28px!important}
+.loadbox{padding:20px 0!important}
+
+/* v93: 編集モードの建物マーク。集合住宅=青い四角+ビル / 一軒家=オレンジの丸+家 / 名前は下に表示 */
+.edpin2{width:28px;height:28px;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);box-sizing:border-box}
+.edpin2.house{border-radius:50%;background:#ef6c00}
+.edpin2.apt{border-radius:6px;background:#1a73e8}
+.leaflet-tooltip.edlabel{background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.25);color:#202124;font-weight:700;font-size:.78em;padding:1px 5px;box-shadow:none;white-space:nowrap}
+.leaflet-tooltip-bottom.edlabel:before{display:none}
+
+/* v96: メニュー内で編集する(カードの中の小区画) */
+.sub{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+.sub h4{margin:0 0 6px;font-size:.95em;font-weight:900;color:var(--text-2)}
+#edBody{margin-top:8px}
+
+/* v98: 地図の枠の表示スイッチ(右下)・ダークモードの読み込み中 */
+#frameSw{position:absolute;right:10px;bottom:calc(var(--nav) + var(--safe-b) + 40px);z-index:900;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;gap:6px;align-items:stretch}
+body.area-chosen:not(.editing) #frameSw{display:none!important}
+#frameSw button{background:var(--surface);color:var(--text-2);border:1px solid var(--border);border-radius:99px;padding:5px 12px;font-size:.78em;font-weight:700;box-shadow:var(--shadow-1);white-space:nowrap;text-align:left;opacity:.75}
+#frameSw button.on{opacity:1;color:var(--text);border-color:var(--primary)}
+#frameSw button i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#frameSw button:not(.on) i{opacity:.35}
+html[data-theme="dark"] #loading{background:rgba(0,0,0,.72)!important}
+html[data-theme="dark"] #loading .spin{border-color:rgba(255,255,255,.18)!important;border-top-color:var(--primary)!important}
+
+/* v99: 区域名ラベルの色を、動作設定の枠の色に合わせる */
+.area-label{color:var(--lbK,#1a73e8)}
+.area-label.lb-a{color:var(--lbA,#8e24aa)}
+.area-label.lb-use{color:var(--lbUse,#188038)}
+.area-label.lb-gray{color:#5f6368}
+.area-label.parent-label{background:var(--lbK,#1a73e8);color:#fff}
+.area-label.parent-label.lb-a{background:var(--lbA,#8e24aa)}
+.area-label.parent-label.lb-use{background:var(--lbUse,#188038)}
+.area-label.parent-label.lb-gray{background:#5f6368}
+
+/* v100: 編集ボタン撤去に伴う余白と重なりの整理 */
+html[data-ui="3"] #home .mhead,html[data-ui="3"] #admin .mhead{padding-top:calc(10px + var(--safe-t))}
+html[data-ui="3"] #home .mhead .t,html[data-ui="3"] #admin .mhead .t{-webkit-flex:1;flex:1;white-space:nowrap}
+
+/* v102: 複数選択 */
+.edpin2.sel{outline:3px solid #d93025;outline-offset:2px;box-shadow:0 0 0 5px rgba(217,48,37,.28)}
+.edbox{position:absolute;z-index:850;border:2px dashed #d93025;background:rgba(217,48,37,.12);pointer-events:none}
+.leaflet-container.boxing{cursor:crosshair}
+#edMultiRow,#edGrayRow{-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center}
+#edMultiRow #edMultiInfo,#edGrayRow #edGrayInfo{-webkit-flex:1 1 100%;flex:1 1 100%;font-weight:700}
+
+/* v103: 画面レイアウト3 */
+html[data-ui="3"] #locBtn,html[data-ui="3"] #areaClearBtn{z-index:1002}
+html[data-ui="3"] #sheet{left:0!important;right:auto!important;margin:0!important;top:calc(56px + var(--safe-t))!important;bottom:0!important;width:min(460px,100%)!important;height:auto!important;max-height:none!important;border-radius:0!important;border-left:0;border-right:1px solid var(--border);box-shadow:2px 0 10px rgba(0,0,0,.18);-webkit-animation:sheetLeft .18s ease-out;animation:sheetLeft .18s ease-out}
+html[data-ui="3"] #sheet .grip{display:none}
+@-webkit-keyframes sheetLeft{from{opacity:.4;-webkit-transform:translateX(-28px)}to{opacity:1;-webkit-transform:none}}@keyframes sheetLeft{from{opacity:.4;transform:translateX(-28px)}to{opacity:1;transform:none}}
+/* 画面レイアウト2: 地図の種類ボタンを出す */
+html[data-ui="3"] #home:not(.hidden),html[data-ui="3"] #menu:not(.hidden),html[data-ui="3"] #admin:not(.hidden){-webkit-animation:sheetLeft .2s ease-out;animation:sheetLeft .2s ease-out}
+/* v105: 区域の分類の編集 */
+.ctrow{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;border:1px solid var(--border);border-radius:12px;padding:8px;margin-bottom:8px;background:var(--surface-2)}
+.ctrow>*{margin:3px 6px 3px 0}
+.ctrow input[type=text]{width:8.5em}
+.ctrow input[type=color]{width:38px;height:34px;padding:2px}
+.ctrow select{max-width:15em}
+#admin input[type=color]{width:46px;height:40px;padding:3px;border-radius:8px;cursor:pointer;vertical-align:middle}
+.ctrow .ctcol{display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;gap:6px;white-space:nowrap}
+.ctgap{margin:18px 0 8px;padding-top:12px;border-top:1px dashed var(--border)}
+/* v108: 画面レイアウト2 は、右下のスイッチをいちばん下に、その上に現在地・検索ボタン */
+/* v111: 分析 */
+.an-filter{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px}
+.an-filter .seg button{border:0;background:transparent;color:var(--text-2);padding:6px 12px;border-radius:99px;font-weight:700;font-size:.9em}
+.an-filter .seg button.on{background:var(--primary);color:var(--on-primary)}
+.an-filter select{width:auto;min-width:9em}
+.an-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}
+.an-tile{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--surface-2)}
+.an-tile b{display:block;font-size:1.6em;line-height:1.2;color:var(--text)}
+.an-tile span{font-size:.8em;color:var(--text-2)}
+.an-bars{display:-webkit-flex;display:flex;align-items:flex-end;gap:2px;height:150px;padding:4px 0 20px;border-bottom:1px solid var(--border);position:relative;margin-top:6px}
+.an-rate{height:110px}
+.an-week{height:120px}
+.an-col{-webkit-flex:1;flex:1;height:100%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;justify-content:flex-end;align-items:stretch;position:relative;min-width:0;cursor:default}
+.an-col:hover{background:var(--surface-2)}
+.an-stack{display:-webkit-flex;display:flex;-webkit-flex-direction:column-reverse;flex-direction:column-reverse;gap:2px;min-height:0;border-radius:4px 4px 0 0;overflow:hidden}
+.an-stack i{display:block;min-height:2px}
+.an-one{background:var(--primary);border-radius:4px 4px 0 0;min-height:0}
+.an-x{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:.7em;color:var(--text-3);white-space:nowrap;overflow:hidden}
+.an-v{font-size:.68em;color:var(--text-2);text-align:center;margin-bottom:2px;order:-1}
+.an-rate .an-col{justify-content:flex-end}
+.an-legend{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;gap:4px 12px;font-size:.82em;color:var(--text-2);margin:6px 0 2px}
+.an-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.an-heat{display:grid;gap:2px;margin-top:8px;font-size:.72em}
+.an-hx,.an-hy{color:var(--text-3);text-align:center;align-self:center}
+.an-cell{aspect-ratio:1/1;min-height:18px;border-radius:4px;background:var(--surface-2);display:-webkit-flex;display:flex;align-items:center;justify-content:center;color:var(--text);font-variant-numeric:tabular-nums}
+.an-cell.dark{color:#fff}
+.an-scale{display:-webkit-flex;display:flex;align-items:center;gap:8px;font-size:.75em;color:var(--text-3);margin-top:8px}
+.an-scale i{-webkit-flex:0 0 120px;flex:0 0 120px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgba(26,115,232,.12),rgba(26,115,232,.9))}
+.an-hrow{display:-webkit-flex;display:flex;align-items:center;gap:8px;margin:6px 0}
+.an-hl{min-width:5em;font-size:.9em}
+.an-hbar{-webkit-flex:1;flex:1;display:-webkit-flex;display:flex;gap:2px;height:14px;border-radius:0 4px 4px 0;overflow:hidden;background:var(--surface-2)}
+.an-hbar i{display:block}
+.an-hn{font-size:.82em;color:var(--text-2);min-width:6em;text-align:right;white-space:nowrap}
+.an-tbl{overflow-x:auto}
+.an-tbl table.t td,.an-tbl table.t th{white-space:nowrap;text-align:right}
+.an-tbl table.t td:first-child,.an-tbl table.t th:first-child{text-align:left}
+#adBody h4{margin:12px 0 0;font-size:.9em}
+/* v111: 利用ガイド */
+.gd-sec{margin-bottom:14px}
+.gd-sec>h3{font-size:1em;margin:14px 4px 8px;color:var(--text-2)}
+details.gd{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:8px;overflow:hidden}
+details.gd>summary{cursor:pointer;padding:12px 14px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+details.gd>summary::-webkit-details-marker{display:none}
+details.gd>summary::before{content:'›';display:inline-block;transition:transform .15s;color:var(--text-3);font-size:1.2em;width:.8em}
+details.gd[open]>summary::before{transform:rotate(90deg)}
+.gd-b{padding:0 14px 12px 32px;line-height:1.7;font-size:.94em}
+.gd-b ul,.gd-b ol{margin:0;padding-left:1.2em}
+.gd-b li{margin:4px 0}
+#gdQ{margin-top:8px;width:100%}
+/* v112: 区域の並び替え */
+.arOnlyRow{display:-webkit-flex;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+.arOnlyRow label{display:-webkit-flex;display:flex;align-items:center;gap:6px}
+.so-head{display:-webkit-flex;display:flex;align-items:center;gap:10px;margin:4px 0 6px}
+.so-list{margin:8px 0}
+.so-row{display:-webkit-flex;display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;background:var(--surface)}
+.so-row.flash{border-color:var(--primary);background:var(--primary-soft)}
+.so-n{min-width:2em;text-align:right;color:var(--text-3);font-variant-numeric:tabular-nums;font-size:.85em}
+.so-name{-webkit-flex:1;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.so-row .btn.small{padding:4px 10px;min-width:2.4em}
+.so-foot{position:sticky;bottom:0;background:var(--surface);padding:8px 0;justify-content:flex-end;gap:8px}
+/* v114: 地図以外(メニュー・ボタンなど)の上で2本指で広げても、画面全体が拡大・縮小しないようにする。縦横のスクロールはできる。地図は Leaflet が自分で拡大する */
+html,body{touch-action:pan-x pan-y}
+.leaflet-container{touch-action:none}
+/* v117: 選んだ区域の外を覆う面(ライトは白く、ダーク・航空写真は暗く)と、同じ大きな区域の中の、選んでいない小さな区域のしま模様 */
+.sado-veil{fill:#ffffff;fill-opacity:.58;fill-opacity:var(--veil-l,.58)}
+html[data-theme="dark"] .sado-veil{fill:#000000;fill-opacity:.5;fill-opacity:var(--veil-d,.5)}
+html[data-sat="1"] .sado-veil{fill:#000000;fill-opacity:.45;fill-opacity:var(--veil-s,.45)}
+.kid-other{fill:url(#sadoHatch);fill-opacity:1}
+#sadoHatch .hb{fill:#ffffff;fill-opacity:.3}
+#sadoHatch .hl{stroke:#5f6368;stroke-opacity:.4;stroke-width:1.6}
+html[data-theme="dark"] #sadoHatch .hb{fill:#000000;fill-opacity:.25}
+html[data-theme="dark"] #sadoHatch .hl{stroke:#bdc1c6;stroke-opacity:.35}
+html[data-sat="1"] #sadoHatch .hb{fill:#000000;fill-opacity:.2}
+html[data-sat="1"] #sadoHatch .hl{stroke:#ffffff;stroke-opacity:.45}
+/* v121: 手書きメモ(ペンのボタン・書く道具・書いている途中の線) */
+#penBtn{left:10px;right:auto;top:auto;width:44px;height:44px;border-radius:var(--radius-s);bottom:calc(var(--nav) + var(--safe-b) + 160px);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:0;z-index:950}
+#penBtn.hidden{display:none!important}
+@media (min-width:900px){#penBtn{bottom:calc(var(--nav) + 180px)}}
+body.detail-open #penBtn{display:none}
+#handCanvas{position:absolute;z-index:940;pointer-events:none}
+#handCanvas.hidden{display:none}
+.leaflet-sadoHand-pane,.leaflet-sadoHand-pane *{pointer-events:none!important}
+#handBar{position:absolute;left:10px;bottom:calc(var(--nav) + var(--safe-b) + 160px);z-index:1200;width:46px;max-height:46px;overflow:hidden;display:-webkit-flex;display:flex;-webkit-flex-direction:column-reverse;flex-direction:column-reverse;background:var(--surface);color:var(--text);border-radius:23px;box-shadow:0 2px 12px rgba(0,0,0,.28);transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
+#handBar.open{max-height:320px}
+#handBar.hidden{display:none}
+@media (min-width:900px){#handBar{bottom:calc(var(--nav) + 180px)}}
+#handBar .hi{-webkit-flex:0 0 auto;flex:0 0 auto;width:46px;height:50px;border:0;background:transparent;color:var(--text);display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;gap:2px;padding:0;cursor:pointer;font-size:10px;line-height:1}
+#handBar .hi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+#handBar .hi.on{background:var(--primary-soft);color:var(--primary-strong)}
+#handBar .hi.dis{opacity:.38}
+#handBar .hi.hok{color:var(--primary);font-weight:700}
+#handBar .hi.hpen{height:46px;background:var(--primary);color:var(--on-primary);border-radius:50%}
+#handBar .hcur{display:block;width:22px;height:22px;border-radius:50%;border:2px solid var(--border-strong);box-shadow:inset 0 0 0 1.5px var(--surface)}
+#handBar .hdot,#handPop .hdot{display:block;border-radius:50%;background:currentColor}
+#handPop{position:fixed;z-index:1250;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:6px;padding:6px 8px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:24px;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+#handPop.hidden{display:none}
+#handPop .hsw{width:30px;height:30px;border-radius:50%;border:2px solid var(--border-strong);padding:0;cursor:pointer;box-shadow:inset 0 0 0 2px var(--surface)}
+#handPop .hsw.on{outline:3px solid var(--primary);outline-offset:1px}
+#handPop .hwb{min-width:46px;height:34px;border-radius:17px;border:1px solid var(--border);background:var(--surface-3);color:var(--text);display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;gap:5px;padding:0 9px;font-size:.82em;cursor:pointer}
+#handPop .hwb.on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-strong);font-weight:600}
+body.hand-on #legend,body.hand-on #frameSw{display:none!important}
+body.hand-on #map{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* v124〜: 表示サイズ(設定)に合わせて、検索ボックス・地図のボタン・下のメニュー・メニュー内のボタン・建物の詳細の訪問記録のボタンの大きさも変える(--bk: ボタンの倍率)。
+   地図の建物の丸の大きさは変えない(app.js) */
+html{--bk:1}
+html[data-font="1"],html[data-font="2"]{--bk:.94}html[data-font="3"]{--bk:1}html[data-font="4"]{--bk:1.1}html[data-font="5"]{--bk:1.2}html[data-font="6"]{--bk:1.3}html[data-font="7"]{--bk:1.4}
+:root{--nav:calc(64px * var(--bk))}
+html[data-ui="3"]{--nav:0px}
+#nav button span{height:calc(28px * var(--bk))}#nav button svg{width:calc(24px * var(--bk));height:calc(24px * var(--bk))}
+.btn{min-height:calc(44px * var(--bk))}.btn.small{min-height:calc(34px * var(--bk))}
+.fab{width:calc(46px * var(--bk));height:calc(46px * var(--bk))}
+.fab svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+.fab.compass-btn svg,.compass-btn svg{width:calc(28px * var(--bk));height:calc(28px * var(--bk))}
+#hdr{height:calc(46px * var(--bk));right:calc(20px + 46px * var(--bk));border-radius:calc(23px * var(--bk))}
+#areaClearBtn{width:calc(48px * var(--bk));height:calc(46px * var(--bk))}
+#areaClearBtn svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+.leaflet-control-zoom a{width:calc(44px * var(--bk))!important;height:calc(40px * var(--bk))!important;line-height:calc(40px * var(--bk))!important;font-size:calc(22px * var(--bk))!important}
+html[data-ui="3"] #hdr{height:calc(56px * var(--bk) + var(--safe-t));padding:var(--safe-t) calc(136px * var(--bk)) 0 calc(52px * var(--bk))}
+html[data-ui="3"] body.area-chosen #hdr{padding-left:calc(106px * var(--bk))}
+html[data-ui="3"] #hamBtn{top:calc(7px * var(--bk) + var(--safe-t));width:calc(42px * var(--bk));height:calc(42px * var(--bk));font-size:calc(22px * var(--bk))}
+html[data-ui="3"] #areaClearBtn{left:calc(50px * var(--bk));top:calc(7px * var(--bk) + var(--safe-t));width:calc(44px * var(--bk));height:calc(42px * var(--bk))}
+html[data-ui="3"] #locBtn{top:calc(5px * var(--bk) + var(--safe-t))!important;width:calc(44px * var(--bk));height:calc(44px * var(--bk))}
+html[data-ui="3"] #syncBadge{right:calc(60px * var(--bk))}
+html[data-ui="3"] #hdrRes{top:calc(60px * var(--bk) + var(--safe-t))}
+html[data-ui="3"] .leaflet-top{top:calc(56px * var(--bk) + var(--safe-t) + 8px)}
+html[data-ui="3"] #sheet{top:calc(56px * var(--bk) + var(--safe-t))!important}
+@media (min-width:900px){html[data-ui="3"] #sheet{top:calc(56px * var(--bk) + var(--safe-t))!important}}
+/* 建物の詳細の訪問記録のボタンも、表示サイズに合わせて大きくする(文字は em で大きくなる。高さもそろえて変える) */
+.sp-btn{min-height:calc(38px * var(--bk))}
+#sheet select.rstatus{min-height:calc(40px * var(--bk))}
+/* ペンのボタンとマップの種類のボタンは、手書きメモの道具と同じ丸い形(角のアールをそろえる) */
+#layerBtn,#penBtn{width:calc(46px * var(--bk));height:calc(46px * var(--bk));border-radius:50%}
+#layerBtn svg,#penBtn svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#penBtn,#handBar{bottom:calc(var(--nav) + var(--safe-b) + 116px + 46px * var(--bk))}
+@media (min-width:900px){#penBtn,#handBar{bottom:calc(var(--nav) + 136px + 46px * var(--bk))}}
+#handBar{width:calc(46px * var(--bk));max-height:calc(46px * var(--bk));border-radius:calc(23px * var(--bk))}
+#handBar.open{max-height:calc(300px * var(--bk))}
+#handBar .hi{width:calc(46px * var(--bk));height:calc(46px * var(--bk));font-size:calc(14px * var(--bk));font-weight:700}
+#handBar .hi.hpen{height:calc(46px * var(--bk))}
+#handBar .hi svg{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#handBar .hcur{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#handBar .hwl{font-size:calc(15px * var(--bk));font-weight:800}
+/* v125: 表示サイズを大きくしたときの崩れを防ぐ(メニューの見出し・切り替えボタン・タブの文字は、一定の大きさで止める。ボタンの高さは倍率に合わせる) */
+.mhead .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mhead button{width:calc(36px * var(--bk));height:calc(36px * var(--bk))}
+html[data-ui="3"] #menu .mhead .menu-back,html[data-ui="3"] #home .mhead .menu-back,html[data-ui="3"] #admin .mhead .menu-back{width:auto;height:auto}
+.segrow button{min-height:calc(40px * var(--bk));font-size:min(.9em, 17px);line-height:1.2}
+.fsr button{min-height:calc(46px * var(--bk))}
+.tabs.fill .tab{font-size:min(.92em, 17px)}
+.htabs button{min-height:calc(38px * var(--bk));font-size:min(1em, 17px)}
+/* v126: 表示サイズを大きくしたときの崩れ対策(実機幅での確認結果より)
+   ・左下の地図切替/メモボタンが、大きくなったズーム(+/-)ボタンに重ならないよう、ズームの高さに合わせて位置を上げる */
+#layerBtn{bottom:calc(var(--nav) + var(--safe-b) + 28px + 80px * var(--bk))}
+@media (min-width:900px){#layerBtn{bottom:calc(var(--nav) + 48px + 80px * var(--bk))!important}}
+#penBtn,#handBar{bottom:calc(var(--nav) + var(--safe-b) + 36px + 126px * var(--bk))}
+@media (min-width:900px){#penBtn,#handBar{bottom:calc(var(--nav) + 56px + 126px * var(--bk))}}
+/* ・画面の低い端末ではメモ帯が上にはみ出さないよう、伸びる高さを画面内に収める(はみ出す分は帯の中でスクロール) */
+#handBar.open{max-height:calc(300px * var(--bk));max-height:min(calc(300px * var(--bk)), calc(100vh - var(--nav) - var(--safe-b) - 36px - 126px * var(--bk) - 86px));overflow-y:auto;scrollbar-width:none}
+#handBar.open::-webkit-scrollbar{display:none}
+/* ・切り替えボタンの文字は単語の途中で折り返さない(「端末に/合わせる」で折り返す) */
+.segrow button{word-break:keep-all;overflow-wrap:anywhere}
+/* ・名前の右の「役割・グループ」は名前の下に1行で出す(途中で切れて折り返さない) */
+.namerow .grow{min-width:0}
+.namerow .note{display:block;margin-top:1px}
+/* ・メニュー上部の見出し: 大きい表示サイズとテーマ3(スマホ幅)では、名前を2行目に回してタイトルを省略しない */
+html[data-font="4"] .mhead,html[data-font="5"] .mhead,html[data-font="6"] .mhead,html[data-font="7"] .mhead{-webkit-flex-wrap:wrap;flex-wrap:wrap}
+html[data-font="4"] .mhead .mhuser,html[data-font="5"] .mhead .mhuser,html[data-font="6"] .mhead .mhuser,html[data-font="7"] .mhead .mhuser{-webkit-order:5;order:5;-webkit-flex:1 0 100%;flex:1 0 100%;margin:2px 0 0;padding:0 2px;text-align:right;white-space:normal;overflow:visible;font-size:min(.8em, 15px)}
+html[data-font="4"] .mhead .t,html[data-font="5"] .mhead .t,html[data-font="6"] .mhead .t,html[data-font="7"] .mhead .t{-webkit-flex:1 1 0;flex:1 1 0}
+html[data-ui="3"] #menu .mhead .menu-back,html[data-ui="3"] #home .mhead .menu-back,html[data-ui="3"] #admin .mhead .menu-back{font-size:min(.95em, 17px)}
+@media (max-width:440px){
+html[data-ui="3"] .mhead{-webkit-flex-wrap:wrap;flex-wrap:wrap}
+html[data-ui="3"] .mhead .mhuser{-webkit-order:5;order:5;-webkit-flex:1 0 100%;flex:1 0 100%;margin:2px 0 0;padding:0 2px;text-align:right;white-space:normal;overflow:visible;font-size:min(.8em, 15px)}
+html[data-ui="3"] .mhead .t{-webkit-flex:1 1 0;flex:1 1 0}
+}
+/* ・区域カード: 使用期間は日付の途中で折り返さず「〜」の後で折り返す。区域名は単語(スペース)の区切りで折り返す */
+.pper .nw{display:inline-block;white-space:nowrap}
+#home .mbody .card .pname b{word-break:keep-all;overflow-wrap:anywhere}
+/* v127: 画面の低いスマホ(高さ667pxなど)で表示サイズ「最大」のとき、メモの帯の上の方(完了・元に戻す)が隠れてスクロールが必要だった。
+   帯が画面に収まるよう、ペン以外の道具の高さを少し詰める(最小36px。普段の大きさの端末では変わらない) */
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100vh - var(--nav) - var(--safe-b) - 36px - 172px * var(--bk) - 86px) / 5)))}
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100dvh - var(--nav) - var(--safe-b) - 36px - 172px * var(--bk) - 86px) / 5)))}
+#handBar.open{max-height:min(calc(300px * var(--bk)), calc(100dvh - var(--nav) - var(--safe-b) - 36px - 126px * var(--bk) - 86px))}
+@media (min-width:900px){
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100vh - var(--nav) - 56px - 172px * var(--bk) - 86px) / 5)))}
+#handBar .hi:not(.hpen){height:max(36px, min(calc(46px * var(--bk)), calc((100dvh - var(--nav) - 56px - 172px * var(--bk) - 86px) / 5)))}
+#handBar.open{max-height:min(calc(300px * var(--bk)), calc(100vh - var(--nav) - 56px - 126px * var(--bk) - 86px));max-height:min(calc(300px * var(--bk)), calc(100dvh - var(--nav) - 56px - 126px * var(--bk) - 86px))}
+}
+/* v128: Android の Chrome で、指で書くと線がすぐ切れる不具合の修正。
+   指で書くときは地図のドラッグを止めるが、そのとき Leaflet が地図の touch-action を「pan-x pan-y」(ブラウザのスクロールを許す)に戻すため、
+   指が少し動いた所でブラウザがスクロールとみなし、書いている途中の操作を取り消して(pointercancel)線が切れていた。書く状態の間は、地図の上の指の操作をすべてアプリが受け取る */
+body.hand-on #map.leaflet-container{touch-action:none}
+/* v129: 手書きメモの色の窓に「濃さ」のバーを追加(色の下)。窓は2段(上: 色、下: 濃さ) */
+#handPop.hcol{-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:stretch;align-items:stretch;gap:8px;padding:8px 10px;border-radius:18px}
+#handPop .hsrow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:6px}
+#handPop .hoprow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:8px;padding:0 2px}
+#handPop .hopl{font-size:13px;font-weight:700;color:var(--text-2);white-space:nowrap}
+#handPop .hoprow b{min-width:3.2em;text-align:right;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+#handOp{-webkit-flex:1;flex:1;min-width:0;height:28px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
+#handOp::-webkit-slider-runnable-track{height:10px;border-radius:5px;border:1px solid var(--border-strong);background:linear-gradient(90deg,var(--hc0),var(--hc))}
+#handOp::-moz-range-track{height:10px;border-radius:5px;border:1px solid var(--border-strong);background:linear-gradient(90deg,var(--hc0),var(--hc))}
+#handOp::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:var(--surface);border:2px solid var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+#handOp::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--surface);border:2px solid var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+/* 色の窓が画面の右にはみ出さないよう、せまい画面では色の丸を少し小さくする(窓の最大幅は app.js で画面に合わせて決める) */
+@supports (aspect-ratio:1/1){#handPop .hsw{-webkit-flex:0 1 30px;flex:0 1 30px;min-width:22px;width:auto;height:auto;aspect-ratio:1/1}}
+#handOp,#handOp:focus{border:0;border-radius:0;padding:0;box-shadow:none;outline:none}
+#handOp:focus-visible::-webkit-slider-thumb{outline:2px solid var(--primary);outline-offset:2px}
+/* v130: 表示サイズを大きくしたときのボタンの大きさを控えめにする(文字は 16→24px と 1.5倍になるが、ボタンは最大 1.2倍まで)。
+   文字が入るボタン(.btn・切り替え・訪問記録など)は、中の文字に合わせて自然に高くなるので、文字がはみ出すことはない */
+html[data-font="1"],html[data-font="2"]{--bk:.96}html[data-font="3"]{--bk:1}html[data-font="4"]{--bk:1.05}html[data-font="5"]{--bk:1.1}html[data-font="6"]{--bk:1.15}html[data-font="7"]{--bk:1.2}
+/* 手書きメモの「色」「太さ」の窓も表示サイズに合わせる(色の丸・すき間・濃さのバー・太さのボタン)。画面に入らないときは色を4つずつ2段に並べる */
+#handPop{--sw:calc(30px * var(--bk));--sg:calc(6px * var(--bk));gap:var(--sg);padding:calc(6px * var(--bk)) calc(8px * var(--bk));border-radius:calc(24px * var(--bk))}
+#handPop.hcol{gap:calc(8px * var(--bk));padding:calc(8px * var(--bk)) calc(10px * var(--bk));border-radius:calc(18px * var(--bk))}
+#handPop .hsrow{display:grid;grid-template-columns:repeat(8,var(--sw));gap:var(--sg);-webkit-justify-content:start;justify-content:start}
+#handPop .hsrow.h4{grid-template-columns:repeat(4,var(--sw))}
+#handPop .hsw,#handPop .hsrow .hsw{-webkit-flex:none;flex:none;width:var(--sw);height:var(--sw);min-width:0;aspect-ratio:auto}
+#handPop .hopl,#handPop .hoprow b{font-size:.8em}
+#handPop .hoprow{gap:calc(8px * var(--bk))}
+#handOp{height:calc(28px * var(--bk))}
+#handOp::-webkit-slider-runnable-track{height:calc(10px * var(--bk));border-radius:calc(5px * var(--bk))}
+#handOp::-moz-range-track{height:calc(10px * var(--bk))}
+#handOp::-webkit-slider-thumb{width:calc(24px * var(--bk));height:calc(24px * var(--bk));margin-top:calc(-8px * var(--bk))}
+#handOp::-moz-range-thumb{width:calc(22px * var(--bk));height:calc(22px * var(--bk))}
+#handPop .hwb{min-width:calc(46px * var(--bk));height:auto;min-height:calc(34px * var(--bk));border-radius:calc(17px * var(--bk));padding:2px calc(9px * var(--bk));gap:calc(5px * var(--bk))}
+/* v131: 太さを5段階にしたので、太さの窓のボタンは「丸の下に数字」の縦並びにして幅を詰める(大きい表示サイズでもスマホの画面に入る) */
+#handPop:not(.hcol){-webkit-flex-wrap:wrap;flex-wrap:wrap}
+#handPop .hwb{-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-end;justify-content:flex-end;min-width:calc(40px * var(--bk));min-height:calc(46px * var(--bk));padding:calc(4px * var(--bk)) calc(4px * var(--bk)) calc(3px * var(--bk));gap:calc(3px * var(--bk));border-radius:calc(12px * var(--bk));line-height:1}
+#handPop .hwb .hdot{-webkit-flex:none;flex:none}
+/* v134: 編集モードの「部屋の並び順」(建物の詳細の部屋の順番を、階ごとに↑↓で入れ替える) */
+.ro-list{max-height:50vh;overflow:auto;margin-top:8px;border:1px solid var(--border);border-radius:10px;padding:4px 8px}
+.ro-fl{font-size:.8em;font-weight:800;color:var(--text-2);margin:8px 0 2px}
+.ro-row{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--border)}
+.ro-row:last-child{border-bottom:0}
+.ro-n{min-width:1.6em;text-align:right;color:var(--text-2);font-size:.85em}
+.ro-nm{-webkit-flex:1;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ro-row .btn{min-width:calc(40px * var(--bk));padding-left:0;padding-right:0}
+
+/* 管理メニューの処理中の表示 */
+#syncBadge.work{background:var(--primary-soft);color:var(--primary)}
+#syncBadge.work::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:5px;vertical-align:-1px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;-webkit-animation:spin .8s linear infinite;animation:spin .8s linear infinite;box-sizing:border-box}
+#adMask .loadbox{display:none!important}
+#adMask.show{background:rgba(0,0,0,.06)}
+#adMask.show .loadbox{display:-webkit-flex!important;display:flex!important;background:var(--bg);border-radius:16px;padding:20px 28px!important;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+
+/* 区域を開いている間の案内(地図の操作は止めない。別の区域を押せば、そちらに切り替わる) */
+#navBusy{position:fixed;top:calc(var(--safe-t,0px) + 72px);left:50%;transform:translateX(-50%);z-index:4000;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);background:#fff;color:#202124;border:1px solid #dadce0;border-radius:999px;padding:10px 18px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:none}
+#navBusy.hidden{display:none}
+#navBusy .spin{width:20px!important;height:20px!important;border-width:3px!important;flex:none;margin:0}
+#navBusy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-theme="dark"] #navBusy{background:#303134;color:#e8eaed;border-color:#5f6368}
+/* 記録しない建物の名前 */
+.gray-name span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#5f6368;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
+/* 建物の形の編集: 建物ごと動かす(青)・回す(緑) */
+.edmv,.edro{width:26px;height:26px;box-sizing:border-box;border-radius:50%;border:2px solid #fff;color:#fff;font-size:15px;line-height:22px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.edmv{background:#1a73e8}.edro{background:#188038}
+.edhit{width:100%;height:100%;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
+body.editing #legend{display:none!important}
+.repring{width:100%;height:100%;box-sizing:border-box;border-radius:50%;border:4px solid #d93025;background:rgba(217,48,37,.12);box-shadow:0 0 0 3px rgba(255,255,255,.85);-webkit-animation:repPulse 1.1s ease-in-out infinite;animation:repPulse 1.1s ease-in-out infinite}
+@-webkit-keyframes repPulse{50%{-webkit-transform:scale(1.18);opacity:.65}}@keyframes repPulse{50%{transform:scale(1.18);opacity:.65}}
+/* v166: 少し前の iOS の Safari(iPod touch など)は、ボタンの左右に文字1つ分の余白を自動で入れる。丸いボタンの中の絵が右へずれるので、余白をなくす */
+.fab,#hamBtn,button.north-btn{padding:0;-webkit-appearance:none;appearance:none}
+/* v166: 下のメニューの絵と文字を、上下の真ん中にそろえる(iPad など幅の広い画面で、選んだ項目の文字が下に寄って見えた)。選んでも幅が変わらないよう、余白は全部の項目で同じにする */
+#nav button{padding:0;margin:0;min-width:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;line-height:1.25;white-space:nowrap}
+#nav button.hidden{display:none!important}
+#nav button span{padding-top:0;height:auto;margin-bottom:calc(3px * var(--bk))}
+@media (min-width:900px){
+#nav{padding-left:6px;padding-right:6px}
+#nav button,#nav button.on{margin:6px 2px}
+}
+/* v166: 幅がとても狭い画面(iPod touch・iPhone SE 初代など)では、「同期済み」を小さくして、区域名が読める幅を残す */
+@media (max-width:360px){
+#syncBadge{font-size:min(.7em,14px);padding:2px 7px;margin-left:4px}
+#hdr{padding-left:14px;padding-right:6px}
+html[data-ui="3"] #hdr{padding-right:calc(52px * var(--bk) + 72px)}
+html[data-ui="3"] #syncBadge{right:calc(56px * var(--bk));top:calc(var(--safe-t) + 28px * var(--bk));-webkit-transform:translateY(-50%);transform:translateY(-50%)}
+}
+/* v180: 狭い画面では、灰色の建物を選ぶボタンを1行に収める(地図を隠さない) */
+@media (max-width:400px){#edGrayRow .btn,#edMultiRow .btn{padding-left:7px;padding-right:7px;font-size:.78em}#edGrayRow,#edMultiRow{margin-top:0}}
+html[data-ui="3"] #hdrTitle{margin-right:8px}
+/* v168: 管理メニューのタブ。スマホで表示サイズを大きくすると、右端の「アカウント」「分析」が画面の外へ出ていた → 必ず4列で収め、文字は画面の幅に合わせて止める */
+.tabs.grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tabs.grid .tab{font-size:min(.86em, 3.9vw);padding-left:0;padding-right:0;overflow:hidden}
