@@ -115,6 +115,9 @@ select[data-cat]{margin:0 8px;padding:3px 8px;border-radius:99px;font-size:.85em
 .fxg{border-top:1px solid var(--border);padding:12px 0}.fxg:first-of-type{border-top:0}
 .fxg .gt{font-weight:700;margin-bottom:6px}
 .fxsw{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between}
+.stidx{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;gap:6px;margin-top:8px}
+.stgrp{scroll-margin-top:8px}
+.stsave{position:-webkit-sticky;position:sticky;bottom:-24px;z-index:5;margin:0 -2px;padding:14px 2px 12px;background:var(--bg);background:linear-gradient(to bottom,transparent,var(--bg) 12px)}
 .fxsw small,.fxg small{display:block;color:var(--text-3)}
 .fxgrid{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}.fxgrid>div{-webkit-flex:1;flex:1;min-width:140px;margin:0 8px 8px 0}
 .fxgrid label{display:block;color:var(--text-2);font-size:.85em;margin-bottom:3px}.fxgrid input,.fxgrid select{width:100%}
@@ -784,6 +787,11 @@ html,body{touch-action:pan-x pan-y}
 html[data-theme="dark"] .sado-veil{fill:#000000;fill-opacity:.5;fill-opacity:var(--veil-d,.5)}
 html[data-sat="1"] .sado-veil{fill:#000000;fill-opacity:.45;fill-opacity:var(--veil-s,.45)}
 .kid-other{fill:url(#sadoHatch);fill-opacity:1}
+/* 選んでいない区域の建物(薄い形)。暗い画面では暗めに、航空写真では塗りを薄くして屋根が見えるように */
+html[data-theme="dark"] .sado-near{fill:#56616d;fill-opacity:.6;stroke:#8793a0}
+html[data-theme="dark"] .sado-far{fill:#3c434a;fill-opacity:.6;stroke:#5d666f}
+html[data-sat="1"] .sado-near{fill:#dfe6ee;fill-opacity:.18;stroke:#ffffff;stroke-opacity:.85}
+html[data-sat="1"] .sado-far{fill:#dfe6ee;fill-opacity:.1;stroke:#d5dbe1;stroke-opacity:.6}
 #sadoHatch .hb{fill:#ffffff;fill-opacity:.3}
 #sadoHatch .hl{stroke:#5f6368;stroke-opacity:.4;stroke-width:1.6}
 html[data-theme="dark"] #sadoHatch .hb{fill:#000000;fill-opacity:.25}

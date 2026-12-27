@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v190'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v191'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -362,7 +362,7 @@
     // 選んだ区域の外を覆う面の濃さ(管理メニュー → 動作設定)。ダーク・航空写真では、明るい画面より少し薄くする(以前の 0.58・0.5・0.45 と同じ比率)
     var vo = Math.max(0, Math.min(90, Number(cfg('veilOpacity', 60)))) / 100; if (!isFinite(vo)) vo = 0.6;
     de.style.setProperty('--veil-l', String(vo)); de.style.setProperty('--veil-d', String(Math.round(vo * 83) / 100)); de.style.setProperty('--veil-s', String(Math.round(vo * 75) / 100));
-    de.setAttribute('data-input', inputTheme()); tileSync();
+    de.setAttribute('data-input', inputTheme()); tileSync(); arLater(150);
     try { if (typeof tileLayer !== 'undefined' && tileLayer && S.settings) { var td0 = tileDef(effSrc()); if (tileLayer.setUrl && tileLayer._url !== td0.url) setTile(td0); } } catch (e) {}
     try { if (SADO.MapRot && SADO.MapRot.setEnabled) SADO.MapRot.setEnabled(cfg('mapRotationEnabled', true) !== false); } catch (e) {}
   }
@@ -396,7 +396,7 @@
   // 背景の地図にも建物が描かれていて、アプリの建物の形と少しずれて二重に見える。背景の建物は決まった色で塗られているので、
   // その色(と縁のぼかし)だけを、周りの土地の色に塗り替える。道路や文字は残る。端末の中だけで行い、地図の画像の受け取り方は変えない
   // 消すのは、アプリの建物を出している区域の中だけ(wipeZone)。それ以外の場所は、背景の地図にもともと描かれている建物をそのまま見せる
-  var noBld = false, zone = [];
+  var noBld = false, zone = [], zoneN = 0, zoneA = {}, zoneS = ''; // zoneA: 周りの建物を描いたマス(その中の、背景の建物も消す)
   function bldKind(url) { return /tile\.openstreetmap\.org/.test(url) ? 'osm' : /cyberjapandata\.gsi\.go\.jp\/xyz\/pale\//.test(url) ? 'pale' : ''; }
   function wipeBld(im, kind, inside) { // inside: 消してよい範囲(1点ずつ 1/0)。建物1つごとに、半分以上が範囲の中にあるものだけを消す(境目の建物が、半分だけ消えないように)
     var w = im.width, h = im.height, d = im.data, n = w * h, osm = kind === 'osm', m = new Uint8Array(n), H = {}, q = [], i, j, k, p, a, c, x, y, t, nx;
@@ -433,13 +433,22 @@
     rings.forEach(function (rs) { x.beginPath(); rs.forEach(function (r) { r.forEach(function (q, i) { if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.closePath(); }); x.fill('evenodd'); });
     var px = x.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536), n = 0; for (var i = 0; i < 65536; i++) if (px[i * 4 + 3] > 127) { o[i] = 1; n++; } return !n ? 0 : n === 65536 ? 1 : o;
   }
+  // 約500m四方のマス(周りの建物を受け取る単位)と、地図の画像の関係
+  var gridG = {};
+  function gridGeo(k) { if (gridG[k]) return gridG[k]; var q = k.slice(1).split('_').map(Number), y = q[0] * 0.005, x = q[1] * 0.00625, e = 1e-7; return (gridG[k] = { type: 'Polygon', coordinates: [[[x - e, y - e], [x + 0.00625 + e, y - e], [x + 0.00625 + e, y + 0.005 + e], [x - e, y + 0.005 + e], [x - e, y - e]]] }); }
+  function tileGrid(co) { // 画像1枚がかかるマス。周りの建物を出さない拡大率なら空
+    if (!co || co.z < ARZ2) return []; var n = Math.pow(2, co.z), la = function (y) { return Math.atan((Math.exp(Math.PI * (1 - 2 * y / n)) - Math.exp(-Math.PI * (1 - 2 * y / n))) / 2) * 180 / Math.PI; }, ln = function (x) { return x / n * 360 - 180; }, o = [], y, x, y0 = Math.floor(la(co.y + 1) / 0.005), y1 = Math.floor(la(co.y) / 0.005), x0 = Math.floor(ln(co.x) / 0.00625), x1 = Math.floor(ln(co.x + 1) / 0.00625);
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) o.push('m' + y + '_' + x); return o;
+  }
   // 1枚を描く(受け取った画像は覚えておき、選ぶ区域が変わったら、受け取り直さずに描き直す)。前と同じ結果になるときは何もしない
   function paintTile(c) {
-    var ins = tileInside(c._co, zone); if (ins === 0 && c._st === 0) return; if (ins === 1 && c._st === 1) return;
+    if (!c._gk) c._gk = tileGrid(c._co); var hit = c._gk.filter(function (k) { return zoneA[k]; }), ins; // 周りの建物を描いたマスにすっぽり入る画像は、全部消してよい
+    if (hit.length && hit.length === c._gk.length) ins = 1; else { var sg = zoneN + ':' + hit.join(); if (c._sg === sg && c._st !== undefined) return; c._sg = sg; ins = tileInside(c._co, hit.length ? zone.concat(hit.map(gridGeo)) : zone); }
+    if (ins === 1) c._sg = ''; if (ins === 0 && c._st === 0) return; if (ins === 1 && c._st === 1) return;
     var g = c.getContext('2d', { willReadFrequently: true }); g.clearRect(0, 0, 256, 256); g.drawImage(c._im, 0, 0, 256, 256); c._st = typeof ins === 'number' ? ins : 2; if (ins === 0) return;
     try { var px = g.getImageData(0, 0, 256, 256); if (wipeBld(px, c._kind, ins === 1 ? null : ins)) g.putImageData(px, 0, 0); } catch (e) {}
   }
-  SADO._paintTile = paintTile; SADO._tileInside = tileInside; SADO._zone = function (z) { if (z) zone = z; return zone; }; // 動作確認用
+  SADO._paintTile = paintTile; SADO._tileInside = tileInside; SADO._zone = function (z) { if (z) { zone = z; zoneN++; } return zone; }; // 動作確認用
   function makeTileLayer(url, opt) {
     if (!(L.TileLayer && L.TileLayer.extend)) return L.tileLayer(url, opt);
     var Base = L.TileLayer.prototype, C = L.TileLayer.extend({ createTile: function (co, done) {
@@ -455,7 +464,7 @@
   }
   function tileSync() {
     var v = shapeMode() && cfg('hideBaseBuildings', false) === true, z = v ? wipeZone() : [], same = z.length === zone.length && z.every(function (g, i) { return g === zone[i]; });
-    if (v === noBld && same) return; var re = v !== noBld; noBld = v; zone = z;
+    var za = v ? arDrawn() : {}, zs = Object.keys(za).sort().join(); if (v === noBld && same && zs === zoneS) return; var re = v !== noBld; noBld = v; if (!same) zoneN++; zone = z; zoneA = za; zoneS = zs;
     try {
       if (!tileLayer || !bldKind(tileLayer._url || '')) return; if (re) { if (tileLayer.redraw) tileLayer.redraw(); return; }
       var ts = tileLayer._tiles || {}; Object.keys(ts).forEach(function (k) { var c = ts[k].el; if (c && c._im) wipeQ.push(function () { if (c.parentNode) paintTile(c); }); }); if (!wiping) wipeNext();
@@ -508,7 +517,8 @@
       if (map.createPane && L.svg) { map.createPane('sadoFrames'); map.getPane('sadoFrames').style.zIndex = 350; var rp = map.options.renderer && map.options.renderer.options && map.options.renderer.options.padding; frameRenderer = L.svg({ pane: 'sadoFrames', padding: rp || 0.1 }); }
       if (map.createPane && L.svg) { var hp = map.createPane('sadoHand'); hp.style.zIndex = 660; hp.style.pointerEvents = 'none'; H.renderer = L.svg({ pane: 'sadoHand', padding: rp || 0.1 }); } // 手書きメモの層: いちばん上に出すが、押しても反応しない(下の建物が押せる)
     } catch (e) { frameRenderer = null; }
-    frameLayer = L.layerGroup().addTo(map); bLayer = L.layerGroup().addTo(map);
+    try { if (map.createPane && L.svg) { var ap = map.createPane('sadoAround'); ap.style.zIndex = 360; ap.style.pointerEvents = 'none'; arRend = L.svg({ pane: 'sadoAround', padding: rp || 0.1 }); } } catch (e) { arRend = null; } // 周りの建物の層: 区域の枠より上、選んだ区域の建物より下。押しても反応しない(押した場所は、地図のほうで調べる)
+    frameLayer = L.layerGroup().addTo(map); arLayer = L.layerGroup().addTo(map); bLayer = L.layerGroup().addTo(map); map.on('click', arTapMap);
     SADO.map = map;
   }
   function renderLegend() { renderFrameSw(); applyFrameVars();
@@ -749,7 +759,7 @@
       if (!C.shown(a)) return; var fs = frameStyle(a);
       var poly = L.polygon(geomToLatLngs(f.geometry), fopt({ color: fs.color, weight: 2, dashArray: fs.dashArray, fillOpacity: fs.fillOpacity }));
       if ((!map || map.getZoom() >= FRAME_PARENT_BELOW) && !a.parentId) flabel(poly, a.areaName, { permanent: true, direction: 'center', className: lbCls(a.inUse, a.assigned, a) }); // 小さな区域(子区域)の名前は、大きな区域(親区域)を選ぶまで出さない
-      poly.on('click', function () { var pa0 = a.parentId && areaById(a.parentId); if (pa0 && pa0.isParent) selectParent(a.parentId); else selectArea(id); }); // 何も選んでいないときは、まず大きな区域を選ぶ
+      poly.on('click', function (ev) { if (arTapFrame(ev)) return; var pa0 = a.parentId && areaById(a.parentId); if (pa0 && pa0.isParent) selectParent(a.parentId); else selectArea(id); }); // 何も選んでいないときは、まず大きな区域を選ぶ
       frameLayer.addLayer(poly);
     });
     if (map && map.getZoom() >= FRAME_PARENT_BELOW) parentOutline(true);
@@ -921,8 +931,8 @@
   var roadLy = [], GRAY_ST = { color: '#a5abb1', weight: 0.6, opacity: 0.9, fillColor: '#d9dcdf', fillOpacity: 0.55, interactive: false, className: 'sado-gray' };
   // 見た目は OpenStreetMap にならう。path = 歩道と同じ赤い点線(下に白いふち)、1 = 細い道、2 = 中くらいの道(どちらも白で、灰色のふち)
   function roadStyle(hw, base) { var w = roadW(hw); if (hw === 'path') return base ? { color: '#ffffff', weight: Math.round((w + 2) * 10) / 10, opacity: 0.6 } : { color: '#ea4a36', weight: w, opacity: 1, dashArray: Math.round(w * 6) / 10 + ' ' + Math.round(w * 21) / 10 }; return base ? { color: '#a0a0a0', weight: Math.round((w + 2) * 10) / 10, opacity: 1 } : { color: '#ffffff', weight: w, opacity: 1 }; }
-  function roadLines(by) { // 種類ごとに1つの線としてまとめる(本数が多くても軽い)。ふちの線を先に全部描いて、交差点でふちが残らないようにする
-    return [['path', 1], ['1', 1], ['2', 1], ['path', 0], ['1', 0], ['2', 0]].map(function (t) { var l = by[t[0]]; if (!l.length) return null; var st = roadStyle(t[0], t[1]); st.interactive = false; st.lineCap = 'round'; st.lineJoin = 'round'; st.className = 'sado-road'; var y = L.polyline(l, st); y._road = [t[0], t[1], l.length]; return y; }).filter(Boolean);
+  function roadLines(by, rend) { // 種類ごとに1つの線としてまとめる(本数が多くても軽い)。ふちの線を先に全部描いて、交差点でふちが残らないようにする
+    return [['path', 1], ['1', 1], ['2', 1], ['path', 0], ['1', 0], ['2', 0]].map(function (t) { var l = by[t[0]]; if (!l.length) return null; var st = roadStyle(t[0], t[1]); st.interactive = false; st.lineCap = 'round'; st.lineJoin = 'round'; st.className = 'sado-road'; if (rend) st.renderer = rend; var y = L.polyline(l, st); y._road = [t[0], t[1], l.length]; return y; }).filter(Boolean);
   }
   function drawRoads() {
     roadLy = []; if (!bLayer) return; var by = { path: [], '1': [], '2': [] }; roadsOf(S.merged ? S.kids || [] : [S.cur]).forEach(function (o) { if (S.edit && SADO.hideRoad && SADO.hideRoad(o.id)) return; (by[o.hw] || by.path).push.apply(by[o.hw] || by.path, o.ll); });
@@ -957,46 +967,87 @@
   }
   function grayLL(id) { // 区域の中の、記録しない建物の形をまとめたもの(1つの図形として描くので、数が多くても軽い)
     var s = SHP[id]; if (!s || !s.g || !s.g.length || cfg('showOtherBuildings', false) !== true) return null; var g = kidGeo(id); if (!g) return null;
-    if (s.gl && s.glFor === g) return s.gl; var out = [], nm = [];
-    s.g.forEach(function (t0) { try { var hs = t0.indexOf('#'), t = hs < 0 ? t0 : t0.slice(0, hs), ps = shpDec(t); if (!ps.length) return; var r = ps[0][0], a = 90, b = -90, c = 180, d = -180; r.forEach(function (q) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); }); if (inGeo(g, (a + b) / 2, (c + d) / 2)) { ps.forEach(function (p) { out.push(p); }); if (hs >= 0) nm.push([(a + b) / 2, (c + d) / 2, decodeURIComponent(t0.slice(hs + 1))]); } } catch (e) {} });
-    out.names = nm; s.gl = out; s.glFor = g; return out;
+    if (s.gl && s.glFor === g) return s.gl; var out = [], nm = [], enc = [];
+    s.g.forEach(function (t0) { try { var hs = t0.indexOf('#'), t = hs < 0 ? t0 : t0.slice(0, hs), ps = shpDec(t); if (!ps.length) return; var r = ps[0][0], a = 90, b = -90, c = 180, d = -180; r.forEach(function (q) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); }); if (inGeo(g, (a + b) / 2, (c + d) / 2)) { enc.push(t); ps.forEach(function (p) { out.push(p); }); if (hs >= 0) nm.push([(a + b) / 2, (c + d) / 2, decodeURIComponent(t0.slice(hs + 1))]); } } catch (e) {} });
+    out.names = nm; out.enc = enc; s.gl = out; s.glFor = g; return out;
   }
-  // ---- 枠のない区域(アパート)を選んでいるとき: 地図に写っている範囲の、ほかの建物の形と道路を、見るだけで出す ----
-  // 約500m四方のマスごとに受け取って端末に保存し、QGISのデータが新しくなるまで使い回す(同じ場所をもう一度見ても、通信しない)
-  var AR = { sv: '', rv: '', t: {}, r: {}, p: {}, keys: [], busy: false, tm: null }, arLy = [], ARZ = 16, ARMAX = 36; // t: マス → [形](頭の ! は記録しない建物)、r: マス → [[道路ID, 種類, 形]]、p: ほどいた座標
-  function arOn() { return !!map && !!S.cur && !S.merged && shapeMode() && isAptCat(areaById(S.cur) || {}); }
+  // ---- 周りの建物: 地図に写っている範囲の、選んでいない区域の建物も、薄い形だけで出す(見るだけ。訪問状況の色は付けない) ----
+  // ・いつも出す(arAll): 区域を選んでいないときも、建物が見分けられる拡大(17〜)なら出す。全員分は動作設定(showAllBuildings)、端末ごとは「設定」(bldAll)で切れる
+  // ・枠のない区域(アパート)を選んでいるとき(arApt): 上の設定に関係なく、拡大16から、道路もいっしょに出す
+  // 約500m四方のマスごとに受け取って端末に保存する(同じ場所をもう一度見ても通信しない。圏外でも出る)。QGISのデータを取り込み直したときは受け取り直す。
+  // 30分たったマス・この端末で建物を編集したあとは、表示したときに変わっていないかを確かめる(同じなら、中身は受け取らない)
+  // 描くのは、マスごとに2つの図形(記録する建物・記録しない建物)だけ。マスが変わったときも、増えた分だけ描く
+  var ARZ = 16, ARZ2 = 17, ARMAX = 36, ARAGE = 1800000, arLayer = null, arRend = null, arLy = [], arRoad = [];
+  var AR = { sv: '', rv: '', t: {}, r: {}, p: {}, h: {}, c: {}, y: {}, keys: [], busy: false, tm: null, pt: null, tap: null }; // t: マス → [形](頭の ! は記録しない建物)、r: マス → [[道路ID, 種類, 形]]、p: ほどいた座標、h: マスの印、c: 確かめた時刻、y: 描いたもの
+  var AR_REC = { color: '#66717d', weight: 0.9, opacity: 0.9, fillColor: '#b9c2cc', fillOpacity: 0.5, interactive: false, className: 'sado-near' };
+  function arApt() { return !!map && !!S.cur && !S.merged && shapeMode() && isAptCat(areaById(S.cur) || {}); }
+  function arAllOk() { return shapeMode() && cfg('showAllBuildings', false) === true; } // 全員分の設定(動作設定の「選んでいない区域の建物も表示」)
+  function arAll() { return !!map && arAllOk() && getPrefs().bldAll !== '0'; }
+  function arOn() { return arApt() || arAll(); }
   function arKeys() { // 写っている範囲のマス。広すぎるときは空
     var b = map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast(), P = 0.0003, y0 = Math.floor((sw.lat - P) / 0.005 + 1e-9), y1 = Math.floor((ne.lat + P) / 0.005 + 1e-9), x0 = Math.floor((sw.lng - P) / 0.00625 + 1e-9), x1 = Math.floor((ne.lng + P) / 0.00625 + 1e-9), o = [], y, x;
     if (!((y1 - y0 + 1) * (x1 - x0 + 1) <= ARMAX)) return o; for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) o.push('m' + y + '_' + x); return o;
   }
   function arSync() {
-    var ks = arOn() && map.getZoom() >= ARZ ? arKeys() : []; if (!ks.length) { if (AR.keys.length) { AR.keys = []; arPaint(); } return; }
-    var sv = cfg('shapeVer', '') + '.' + cfg('mapVer', ''), rv = roadOn() ? cfg('roadVer', '') : ''; if (AR.sv !== sv) { AR.sv = sv; AR.t = {}; AR.p = {}; } if (AR.rv !== rv) { AR.rv = rv; AR.r = {}; }
-    if (ks.join() !== AR.keys.join()) { AR.keys = ks; arPaint(); } if (AR.busy) return;
-    var miss = function () { return AR.keys.filter(function (k) { return !AR.t[k] || (AR.rv && !AR.r[k]); }); }, l = miss(); if (!l.length) return; AR.busy = true;
-    Promise.all(l.map(function (k) { return idb.get('geo', 'ar:' + k).then(function (o) { if (!o) return; if (o.sv === AR.sv && o.t && !AR.t[k]) AR.t[k] = o.t; if (AR.rv && o.rv === AR.rv && o.r && !AR.r[k]) AR.r[k] = o.r; }, function () {}); })).then(function () {
-      l = miss(); if (!l.length || !S.online) return false; l = l.slice(0, 12); return api('getAround', { tb: l.filter(function (k) { return !AR.t[k]; }), tr: AR.rv ? l.filter(function (k) { return !AR.r[k]; }) : [] }, true).then(function (x) {
-        warmSoon(x.warm); if (x.sv + '.' + (x.mv || '') !== AR.sv || (AR.rv && x.rv !== AR.rv)) return false; // 取り込み直した直後: 設定が新しくなってから、もう一度受け取る
-        l.forEach(function (k) { if (x.t[k]) { AR.t[k] = x.t[k]; delete AR.p[k]; } if (x.r[k]) AR.r[k] = x.r[k]; arKeep(k); }); return true;
+    var ks = arOn() && map.getZoom() >= (arApt() ? ARZ : ARZ2) ? arKeys() : []; if (!ks.length) { if (AR.keys.length) { AR.keys = []; arPaint(); } return; }
+    var sv = cfg('shapeVer', '') + '.' + cfg('mapVer', ''), rv = roadOn() ? cfg('roadVer', '') : ''; if (AR.sv !== sv) { AR.sv = sv; AR.t = {}; AR.p = {}; AR.h = {}; AR.c = {}; } if (AR.rv !== rv) { AR.rv = rv; AR.r = {}; }
+    if (ks.join() !== AR.keys.join()) { AR.keys = ks; arTrim(); } arPaint(); if (AR.busy) return;
+    var road = arApt() && !!rv, ed = S.editedAt && Date.now() - S.editedAt > 5000 ? S.editedAt : 0, noT = function (k) { return !AR.t[k]; }, noR = function (k) { return road && !AR.r[k]; }, old = function (k) { return !!AR.t[k] && S.online && !!S.token && (Date.now() - (AR.c[k] || 0) > ARAGE || ed > (AR.c[k] || 0)); };
+    var need = function () { return ks.filter(function (k) { return noT(k) || noR(k) || old(k); }); }, l = need(); if (!l.length) return; AR.busy = true;
+    Promise.all(l.map(function (k) { return !noT(k) && !noR(k) ? null : idb.get('geo', 'ar:' + k).then(function (o) { if (!o) return; if (o.sv === AR.sv && o.t && !AR.t[k]) { AR.t[k] = o.t; AR.h[k] = o.h || ''; AR.c[k] = o.c || 0; } if (AR.rv && o.rv === AR.rv && o.r && !AR.r[k]) AR.r[k] = o.r; }, function () {}); })).then(function () {
+      l = need(); if (!l.length || !S.online || !S.token) return false; arPaint(); l = l.slice(0, 12); var tb = l.filter(function (k) { return noT(k) || old(k); }), hv = {}, t0 = Date.now(); tb.forEach(function (k) { if (AR.t[k] && AR.h[k]) hv[k] = AR.h[k]; });
+      return api('getAround', { tb: tb, tr: l.filter(noR), hv: hv }, true).then(function (x) {
+        warmSoon(x.warm); if (x.sv + '.' + (x.mv || '') !== AR.sv || (road && x.rv !== AR.rv)) return false; // 取り込み直した直後: 設定が新しくなってから、もう一度受け取る
+        l.forEach(function (k) { if (x.t[k]) { AR.t[k] = x.t[k]; delete AR.p[k]; } if (x.h && x.h[k]) AR.h[k] = x.h[k]; if (tb.indexOf(k) >= 0) AR.c[k] = t0; if (x.r[k]) AR.r[k] = x.r[k]; arKeep(k); }); return true;
       });
-    }).then(function (more) { AR.busy = false; arPaint(); if (more || (AR.keys.length && more !== false)) arLater(50); }, function () { AR.busy = false; });
+    }).then(function (more) { AR.busy = false; arPaint(); if (more || AR.keys.join() !== ks.join()) arLater(50); }, function () { AR.busy = false; if (S.online && S.token) arLater(15000); });
   }
-  function arKeep(k) { idb.set('geo', 'ar:' + k, { sv: AR.sv, t: AR.t[k], rv: AR.rv, r: AR.r[k] })['catch'](function () {}); }
+  function arKeep(k) { idb.set('geo', 'ar:' + k, { sv: AR.sv, t: AR.t[k], h: AR.h[k], c: AR.c[k], rv: AR.rv, r: AR.r[k] })['catch'](function () {}); }
+  function arTrim() { var on = {}, l = Object.keys(AR.t); if (l.length < 90) return; AR.keys.forEach(function (k) { on[k] = 1; }); l.forEach(function (k) { if (!on[k]) { delete AR.t[k]; delete AR.p[k]; delete AR.h[k]; delete AR.c[k]; delete AR.r[k]; } }); } // あちこち見たときは、写っていない所をメモリから外す(端末の保存は残る)
   function arLater(ms) { clearTimeout(AR.tm); if (arOn() || AR.keys.length) AR.tm = setTimeout(arSync, ms || 400); }
   function arShapes(k) { // マスの建物をほどく: [{ enc, gray, ll }]
     if (!AR.t[k]) return []; if (!AR.p[k]) AR.p[k] = AR.t[k].map(function (t) { var g = t.charAt(0) === '!', q = (g ? t.slice(1) : t).split('#'), l = []; try { l = shpDec(q[0]); } catch (e) {} return { enc: q[0], gray: g, name: q[1] ? decodeURIComponent(q[1]) : '', ll: l }; }).filter(function (o) { return o.ll.length; }); return AR.p[k];
   }
-  function arPaint(first) { // first: 建物を描き直す最初に呼ぶとき(ほかの図形はまだない)
-    if (!bLayer) return; arLy.forEach(function (y) { if (bLayer.hasLayer(y)) bLayer.removeLayer(y); }); arLy = []; if (!arOn() || !AR.keys.length) return;
-    var own = {}, s = SHP[S.cur], d = S.data[S.cur], ps = [], by = { path: [], '1': [], '2': [] }, seen = {}, other = cfg('showOtherBuildings', false) === true; if (s) { Object.keys(s.d).forEach(function (i) { own[s.d[i]] = 1; }); (s.g || []).forEach(function (t) { own[t.split('#')[0]] = 1; }); } ((d && d.buildings) || []).forEach(function (b) { if (b.sh) own[b.sh] = 1; });
-    AR.keys.forEach(function (k) { arShapes(k).forEach(function (o) { if (own[o.enc] || (o.gray && !other)) return; own[o.enc] = 1; o.ll.forEach(function (p) { ps.push(p); }); }); });
-    if (AR.rv) { roadsOf([S.cur]).forEach(function (o) { seen[o.id] = 1; }); AR.keys.forEach(function (k) { (AR.r[k] || []).forEach(function (e) { if (seen[e[0]]) return; seen[e[0]] = 1; if (S.edit && SADO.hideRoad && SADO.hideRoad(e[0])) return; try { shpDec(e[2], 2).forEach(function (p) { (by[e[1]] || by.path).push(p[0]); }); } catch (x) {} }); }); }
-    if (ps.length) { var gy = L.polygon(ps, GRAY_ST); gy._gray = ps.length; gy._around = 1; arLy.push(gy); } arLy = arLy.concat(roadLines(by)); arLy.forEach(function (y) { bLayer.addLayer(y); }); if (!first) arLy.slice().reverse().forEach(function (y) { if (y.bringToBack) y.bringToBack(); });
+  function arOwn() { // 選んでいる区域のほうで描いている建物(周りの建物としては描かない)
+    var own = {}, add = function (b) { if (b.sh) own[b.sh] = 1; }; if (!S.cur) return own;
+    (S.merged ? S.kids || [] : [S.cur]).forEach(function (id) { var s = SHP[id], d = S.data[id], g = s && grayLL(id); if (s) Object.keys(s.d).forEach(function (i) { own[s.d[i]] = 1; }); if (g) g.enc.forEach(function (e) { own[e] = 1; }); else if (s && arApt()) (s.g || []).forEach(function (t) { own[t.split('#')[0]] = 1; }); ((d && d.buildings) || []).forEach(add); });
+    aptHere().forEach(function (o) { if (o.enc) own[o.enc] = 1; }); return own;
   }
-  SADO.around = function () { return { on: arOn(), keys: AR.keys.slice(), layers: arLy, busy: AR.busy, t: AR.t, r: AR.r, sync: arSync }; }; // 動作確認用
+  function arDrawn() { var o = {}; if (arAll() && !S.edit) Object.keys(AR.y).forEach(function (k) { o[k] = 1; }); return o; } // 背景の建物を消してよいマス
+  function arPaint() { // 前に描いたマスと比べ、変わったマスだけを描き直す。1回に長くかけず、残りは次に回す(指の動きを妨げない)
+    if (!arLayer) return; clearTimeout(AR.pt); var ks = arOn() ? AR.keys : [], on = {}, all = arAll(), other = cfg('showOtherBuildings', false) === true, t0 = Date.now(), made = 0, more = false, drop = function (k) { AR.y[k].ly.forEach(function (y) { arLayer.removeLayer(y); }); delete AR.y[k]; };
+    ks.forEach(function (k) { on[k] = 1; }); Object.keys(AR.y).forEach(function (k) { if (!on[k]) drop(k); }); arRoad.forEach(function (y) { arLayer.removeLayer(y); }); arRoad = [];
+    if (ks.length) {
+      var own = arOwn(), mode = (all ? 'a' : '') + (other ? 'o' : '');
+      ks.forEach(function (k) {
+        if (!AR.t[k]) { if (AR.y[k]) drop(k); return; } var y = AR.y[k], skip = [], l = []; arShapes(k).forEach(function (o, i) { if (own[o.enc]) skip.push(i); else if (!o.gray || other) l.push(o); }); var sk = mode + skip.join();
+        if (y && y.t === AR.t[k] && y.sk === sk) return; if (made && Date.now() - t0 > 24) { more = true; return; } if (y) drop(k); made++; y = AR.y[k] = { t: AR.t[k], sk: sk, l: l, ly: [] };
+        [[true, GRAY_ST], [false, all ? AR_REC : GRAY_ST]].forEach(function (z) { var ps = [], st = {}, q; l.forEach(function (o) { if (o.gray === z[0]) o.ll.forEach(function (p) { ps.push(p); }); }); if (!ps.length) return; for (q in z[1]) st[q] = z[1][q]; if (z[0] && all) st.className = 'sado-gray sado-far'; if (arRend) st.renderer = arRend; var gy = L.polygon(ps, st); gy._gray = ps.length; gy._around = 1; gy._rec = !z[0]; y.ly.push(gy); arLayer.addLayer(gy); });
+      });
+      if (AR.rv && arApt()) { var by = { path: [], '1': [], '2': [] }, seen = {}; roadsOf([S.cur]).forEach(function (o) { seen[o.id] = 1; }); ks.forEach(function (k) { (AR.r[k] || []).forEach(function (e) { if (seen[e[0]]) return; seen[e[0]] = 1; if (S.edit && SADO.hideRoad && SADO.hideRoad(e[0])) return; try { shpDec(e[2], 2).forEach(function (p) { (by[e[1]] || by.path).push(p[0]); }); } catch (x) {} }); }); arRoad = roadLines(by, arRend); arRoad.forEach(function (y) { arLayer.addLayer(y); }); }
+    }
+    arLy = arRoad.slice(); Object.keys(AR.y).forEach(function (k) { arLy = arLy.concat(AR.y[k].ly); }); if (more) AR.pt = setTimeout(arPaint, 0); tileSync();
+  }
+  // 押した場所にある、周りの建物(記録するもの)の区域。near: ちょうど上でなくても、近く(12px)ならよい
+  function arHit(ll, near) {
+    if (!ll || !arAll() || S.edit || H.on || map.getZoom() < ARZ2) return ''; var la = Number(ll.lat), ln = Number(ll.lng), hit = null, best = 1e9, p0 = near && map.latLngToContainerPoint([la, ln]);
+    Object.keys(AR.y).forEach(function (k) { AR.y[k].l.forEach(function (o) { if (hit || o.gray) return; var q = o.ll[0][0][0]; if (Math.abs(q[0] - la) > 0.002 || Math.abs(q[1] - ln) > 0.002) return; if (inLL(o.ll, la, ln)) hit = o; }); });
+    if (!hit && near) Object.keys(AR.y).forEach(function (k) { AR.y[k].l.forEach(function (o) { if (o.gray) return; var q = o.ll[0][0][0]; if (Math.abs(q[0] - la) > 0.0006 || Math.abs(q[1] - ln) > 0.0006) return; var p = map.latLngToContainerPoint(innerPt(o.ll[0][0])), d = Math.sqrt((p.x - p0.x) * (p.x - p0.x) + (p.y - p0.y) * (p.y - p0.y)); if (d <= 12 && d < best) { best = d; hit = o; } }); });
+    if (!hit) return ''; var c = innerPt(hit.ll[0][0]), C = frameCtx(), l = frameFeatures().filter(function (f) { var a = C.byId[f.areaId]; return a && !a.isParent && C.inMap[a.areaId] && C.shown(a) && inGeo(f.geometry, c[0], c[1]); }); // 小さな区域を先に(アパート区域の枠と重なっているとき)
+    return (l.filter(function (f) { return C.byId[f.areaId].parentId; })[0] || l[0] || { areaId: '' }).areaId;
+  }
+  function arTapFrame(ev) { var id = !S.cur && arHit(ev && ev.latlng, true); if (!id) return false; selectArea(id); return true; } // 区域を選んでいないとき: 建物を押したら、その建物の区域を開く
+  function arTapMap(ev) { // 区域を選んでいるとき: ほかの区域の建物を押したら知らせ、もう一度押したら開く(記録の途中に、誤って区域が変わらないように)
+    if (!S.cur || S.edit) return; try { var tg = ev.originalEvent && ev.originalEvent.target; if (tg && tg.classList && tg.classList.contains('leaflet-interactive')) return; } catch (e) {} // 選んでいる区域の建物・枠を押したときは、そちらで受ける
+    var id = arHit(ev && ev.latlng), a = id && areaById(id), was = AR.tap; AR.tap = null; if (!a || id === S.cur || (S.merged && (S.kids || []).indexOf(id) >= 0)) return;
+    if (was && was.id === id && Date.now() - was.t < 5000) { if (S.sheetBid && draftCount() && !window.confirm('保存していない訪問状況があります。破棄して、「' + a.areaName + '」を開きますか？')) return; selectArea(id); return; }
+    AR.tap = { id: id, t: Date.now() }; toast('「' + a.areaName + '」の建物です。もう一度押すと、この区域を開きます。', 4500);
+  }
+  function arReset() { AR.keys = []; arPaint(); arLater(10); }
+  SADO.around = function () { return { on: arOn(), all: arAll(), apt: arApt(), keys: AR.keys.slice(), layers: arLy, busy: AR.busy, t: AR.t, r: AR.r, h: AR.h, c: AR.c, y: AR.y, sync: arSync, hit: arHit, zone: function () { return zoneA; } }; }; // 動作確認用
   // 編集モード: 選んでいる区域にある、記録しない建物の一覧 [{ enc, name, pt: 中の1点, ll }]。アパートの区域では、写っている範囲
   SADO.graysHere = function () {
-    if (!S.cur || !shapeMode() || cfg('showOtherBuildings', false) !== true) return []; var out = [], seen = {}, s = SHP[S.cur], g = kidGeo(S.cur), apt = arOn(), add = function (enc, name, ll) { if (seen[enc] || !ll.length) return; seen[enc] = 1; var c = innerPt(ll[0][0]); if (!apt && g && !inGeo(g, c[0], c[1])) return; out.push({ enc: enc, name: name, pt: c, ll: ll }); };
+    if (!S.cur || !shapeMode() || cfg('showOtherBuildings', false) !== true) return []; var out = [], seen = {}, s = SHP[S.cur], g = kidGeo(S.cur), apt = arApt(), add = function (enc, name, ll) { if (seen[enc] || !ll.length) return; seen[enc] = 1; var c = innerPt(ll[0][0]); if (!apt && g && !inGeo(g, c[0], c[1])) return; out.push({ enc: enc, name: name, pt: c, ll: ll }); };
     ((s && s.g) || []).forEach(function (t) { var q = t.split('#'), l = []; try { l = shpDec(q[0]); } catch (e) {} add(q[0], q[1] ? decodeURIComponent(q[1]) : '', l); }); if (apt) AR.keys.forEach(function (k) { arShapes(k).forEach(function (o) { if (o.gray) add(o.enc, o.name, o.ll); }); }); return out;
   };
   // 端末に保存した区域データを読む(建物の形も一緒に読む)
@@ -1035,7 +1086,7 @@
   // 編集モード: その場所にある、記録する建物・記録しない建物
   SADO.bldAt = function (la, ln) { var d = S.data[S.cur]; return (d && d.buildings.filter(function (b) { var l = bldLL(b.areaId || S.cur, b); return l && inLL(l, la, ln); })[0]) || null; };
   SADO.inLL = inLL;
-  SADO.grayAt = function (la, ln) { if (arOn()) { var ho = SADO.graysHere().filter(function (o) { return inLL(o.ll, la, ln); })[0]; return ho ? { enc: ho.enc, name: ho.name, pt: ho.pt } : null; } var s = SHP[S.cur]; if (!s || !s.g || !shapeMode() || cfg('showOtherBuildings', false) !== true) return null; for (var i = 0; i < s.g.length; i++) { var t = s.g[i].split('#'), l = shpDec(t[0]); if (l.length && Math.abs(l[0][0][0][0] - la) < 0.003 && inLL(l, la, ln)) return { enc: t[0], name: t[1] ? decodeURIComponent(t[1]) : '', pt: innerPt(l[0][0]) }; } return null; };
+  SADO.grayAt = function (la, ln) { if (arApt()) { var ho = SADO.graysHere().filter(function (o) { return inLL(o.ll, la, ln); })[0]; return ho ? { enc: ho.enc, name: ho.name, pt: ho.pt } : null; } var s = SHP[S.cur]; if (!s || !s.g || !shapeMode() || cfg('showOtherBuildings', false) !== true) return null; for (var i = 0; i < s.g.length; i++) { var t = s.g[i].split('#'), l = shpDec(t[0]); if (l.length && Math.abs(l[0][0][0][0] - la) < 0.003 && inLL(l, la, ln)) return { enc: t[0], name: t[1] ? decodeURIComponent(t[1]) : '', pt: innerPt(l[0][0]) }; } return null; };
   // 記録する建物を灰色にしたとき・それを取り消したとき、手元の形も移す
   SADO.bldToGray = function (areaId, b) {
     var s = SHP[areaId]; if (!s) return; var enc = b.sh || s.d[b.buildingId]; if (!enc) return; s.g = (s.g || []).concat([enc + (String(b.buildingName || '').trim() ? '#' + encodeURIComponent(String(b.buildingName).trim().slice(0, 40)) : '')]); s.gl = null; shKeep(areaId);
@@ -1043,7 +1094,7 @@
   SADO.bldBack = function (areaId, b) { var s = SHP[areaId], enc = b.sh || (s && s.d[b.buildingId]); if (s && enc) { s.g = (s.g || []).filter(function (t) { return t.split('#')[0] !== enc; }); s.gl = null; } shKeep(areaId); };
   SADO.shForget = function (areaId, bid) { var s = SHP[areaId]; if (s) { delete s.d[bid]; delete s.ll[bid]; } shKeep(areaId); }; // 建物を消したとき
   function shKeep(areaId) { var s = SHP[areaId], d = S.data[areaId]; if (!s) return; if (d && !d.merged) s.ids = idsKey(d.buildings); idb.set('geo', 'shape:' + areaId, { ver: s.ver, ids: s.ids, d: s.d, g: s.g, box: s.box })['catch'](function () {}); }
-  SADO.arForget = function (encs) { var w = {}; encs.forEach(function (e) { if (e) w[e] = 1; }); Object.keys(AR.t).forEach(function (k) { var n = AR.t[k].length; AR.t[k] = AR.t[k].filter(function (t) { return !w[(t.charAt(0) === '!' ? t.slice(1) : t).split('#')[0]]; }); if (AR.t[k].length !== n) { delete AR.p[k]; arKeep(k); } }); }; // アパート区域の周りの表示からも消す
+  SADO.arForget = function (encs) { var w = {}; encs.forEach(function (e) { if (e) w[e] = 1; }); Object.keys(AR.t).forEach(function (k) { var n = AR.t[k].length, t2 = AR.t[k].filter(function (t) { return !w[(t.charAt(0) === '!' ? t.slice(1) : t).split('#')[0]]; }); if (t2.length !== n) { AR.t[k] = t2; AR.h[k] = ''; delete AR.p[k]; arKeep(k); } }); }; // アパート区域の周りの表示からも消す
   // 記録しない建物を記録する建物にしたとき、手元の形も移す(サーバーから受け取り直さない)
   SADO.grayToBld = function (areaId, enc, bid) { var s = SHP[areaId], d = S.data[areaId]; if (!s) return; s.g = (s.g || []).filter(function (t) { return t.split('#')[0] !== enc; }); s.gl = null; s.d[bid] = enc; if (d) s.ids = idsKey(d.buildings); idb.set('geo', 'shape:' + areaId, { ver: s.ver, ids: s.ids, d: s.d, g: s.g, box: s.box })['catch'](function () {}); };
   function shapeLL(areaId, bid) { var s = SHP[areaId]; if (!s || !s.d[bid]) return null; if (!s.ll[bid]) { try { s.ll[bid] = shpDec(s.d[bid]); } catch (e) { s.ll[bid] = []; } } return s.ll[bid].length ? s.ll[bid] : null; }
@@ -1216,7 +1267,7 @@
     if (k) toast(k.areaName + ' を選びました。' + (k.canEdit ? '' : '(見るだけ)'), 2500);
   }
   SADO.selectKid = selectKid; SADO.selectParent = selectParent; SADO.bShapes = function () { return bShapes; };
-  function clearArea() { navCancel(); S.merged = false; S.sub = null; S.cur = null; closeSheet(true); if (bLayer) bLayer.clearLayers(); drawFrames(); updateTitle(); if (SADO.onAreaShown) SADO.onAreaShown(); }
+  function clearArea() { navCancel(); S.merged = false; S.sub = null; S.cur = null; closeSheet(true); if (bLayer) bLayer.clearLayers(); drawFrames(); updateTitle(); arPaint(); arLater(); if (SADO.onAreaShown) SADO.onAreaShown(); }
   SADO.clearArea = clearArea;
   function updateTitle() {
     handSync();
@@ -1383,7 +1434,7 @@
     var nn = {}; try { var pts = []; d.buildings.forEach(function (b) { if (b.lat != null && b.lng != null && b.lat !== '' && b.lng !== '') { b._la = Number(b.lat); b._ln = Number(b.lng); if (isFinite(b._la) && isFinite(b._ln)) pts.push(b); } }); nn = nearestMap(pts); } catch (e) {}
     var geo = S.geo[S.cur], feat = {}, bounds = null, direct = houseMode() !== 'sheet', shp = shapeMode(), shpB = shp && !(S.edit && SADO.editPins && SADO.editPins()), tops = []; // shp: 建物の形で表示する。shpB: 記録する建物も形で出す(編集モードの複数選択のときだけは、選びやすいピン)
     if (geo && geo.features) geo.features.forEach(function (f) { feat[f.properties.uuid2] = f; });
-    arLy = []; if (shp) arPaint(true); arLater(); roadLy = []; if (shp) drawRoads(); // 道路は、いちばん下(その下に、写っている範囲のほかの建物と道路)
+    arPaint(); arLater(); roadLy = []; if (shp) drawRoads(); // 道路は、いちばん下(その下に、写っている範囲のほかの建物と道路)
     if (shp) (S.merged ? S.kids || [] : [S.cur]).forEach(function (id) { var gl = grayLL(id); if (gl && gl.length) { var gy = L.polygon(gl, GRAY_ST); gy._gray = gl.length; bLayer.addLayer(gy); } }); // 記録しない建物は、いちばん下に薄く描く(押しても反応しない)
     drawApt(); // 国仲・遠方の区域の中にある、アパート区域の建物(斜線)
     d.buildings.forEach(function (b) {
@@ -2252,7 +2303,8 @@
         '<div class="setrow"><div class="tt">テーマ</div>' + seg('prefUi', p.ui === '3' ? '3' : '1', [['1', 'テーマ1'], ['3', 'テーマ3']]) + '</div>' +
         '<div class="setrow"><div class="tt">入力スタイル</div>' + seg('prefInput', inputTheme(), [['3', 'ボタン一覧'], ['2', 'ボタン'], ['1', 'プルダウン']]) + '</div>' +
         '<div class="setrow"><div class="tt">地図に表示する区域</div>' + seg('prefMine', p.onlyMine === '1' ? '1' : '0', [['0', 'すべての区域'], ['1', '担当の区域だけ']]) + '</div>' +
-        '<div class="note" style="margin-top:6px">この設定は、アカウントごとに保存されます。最初は区域係が決めた設定になっています。</div></div>' +
+        '<div class="note" style="margin-top:6px">この設定は、アカウントごとに保存されます。最初は区域係が決めた設定になっています。</div>' +
+        (arAllOk() ? '<div class="setrow"><div class="tt">選んでいない区域の建物</div>' + seg('prefBldAll', p.bldAll === '0' ? '0' : '1', [['1', '表示する'], ['0', '表示しない']]) + '<div class="note" style="margin-top:4px">地図を拡大したとき、選んでいない区域の建物も薄い形で出します。地図の動きが重い端末では「表示しない」にしてください。この設定だけは、端末ごとに保存されます。</div></div>' : '') + '</div>' +
         '<div class="card"><h3>利用ガイド</h3><div class="note">使い方と、困ったときの対処をまとめています。' + esc(roleName(S.user && S.user.role)) + 'に関係する項目だけが出ます。</div><div class="row" style="margin-top:8px"><button class="btn primary" data-act="helpOpen">利用ガイドを開く</button></div></div>' +
         '<div class="card"><h3>このアプリを共有</h3><div class="note">ほかの人のスマホのカメラでQRコードを読み取ると、このアプリが開きます。</div><div class="qrbox" id="qrBox"><span class="note">QRコードを準備中…</span></div><input id="shareUrl" readonly style="width:100%" value="' + esc(shareUrl()) + '"><div class="row" style="margin-top:8px"><button class="btn small" data-act="copyUrl">URLをコピー</button>' + (navigator.share ? '<button class="btn small" data-act="shareUrl">共有</button>' : '') + '</div></div>' +
         '<div class="card"><h3>パスワードの変更</h3><div class="note">変更すると、この端末以外でログインしている端末は、すべてログアウトします。</div><div class="row"><input id="pwOld" type="password" placeholder="今のパスワード"><input id="pwNew" type="password" placeholder="新しいパスワード(6文字以上)"><button class="btn small" data-act="changePw">変更</button></div></div>' +
@@ -2384,6 +2436,7 @@
         var text = window.prompt('区域係への報告(内容)を入力してください'); if (text && text.trim()) { var bn = S.data[S.cur].buildings.filter(function (x) { return x.buildingId === S.sheetBid; })[0]; enqueue(repOp({ type: 'report', areaId: (bn && bn.areaId) || S.cur, buildingId: S.sheetBid, roomName: bn ? bn.buildingName : '', text: text.trim(), label: '報告' }, S.data[S.cur], bn)); toast('報告を保存しました。'); }
         break;
       case 'prefFont': setPref('font', v); renderMenuBody(); if (S.cur && SADO.drawBuildings) SADO.drawBuildings(); break;
+      case 'prefBldAll': setPref('bldAll', v); renderMenuBody(); arReset(); break;
       case 'prefMine': setPref('onlyMine', v); renderMenuBody(); if (SADO.drawFrames) SADO.drawFrames(); break;
       case 'prefHouse': setPref('houseTap', v); renderMenuBody(); if (S.cur && SADO.drawBuildings) SADO.drawBuildings(); break;
       case 'rpCat': R.cat = v; R.area = ''; R.bld = ''; renderMenuBody(); break;

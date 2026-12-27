@@ -597,47 +597,63 @@
   }
   function loadSettings() {
     api('getSettings').then(function (s) {
-      var DF = { showOtherBuildings: 'true', hideBaseBuildings: 'true', mapBuildingStyle: 'circle', areaProgressView: 'graph', mapProgressMode: 'simple', pinDoneThreshold: '100', pinRejectCautionDone: 'true', houseTapMode: 'direct', statusSaveMode: 'inline', autoRefreshEnabled: 'true', veilOpacity: '60', roleNameAdmin: '区域係', roleNameMaintainer: '編集者', roleNameEditorPlus: '奉仕者α', roleNameEditor: '奉仕者', showRejectMemo: 'false', showCautionMemo: 'false', analysisEnabled: 'true', frameColorK: '#1a73e8', frameFillK: '4', frameColorA: '#8e24aa', frameFillA: '6', frameColorUse: '#188038', frameFillUse: '12', aptHatchColor: '#795548', aptFrameColor: '#795548', aptNote: 'この建物はアパート区域に取り分けられています', autoRefreshIntervalSec: '15', mapRotationEnabled: 'true', menuTitleEnabled: 'true', pinShadowEnabled: 'true', onboardingHelpEnabled: 'false', inputTheme: '3', logoMode: 'default', logoImage: '', mapTileSource: 'gsipale', mapInitMode: 'all', mapTileUrl: '', mapTileAttribution: '' };
+      var DF = { showOtherBuildings: 'true', showAllBuildings: 'true', hideBaseBuildings: 'true', mapBuildingStyle: 'circle', areaProgressView: 'graph', mapProgressMode: 'simple', pinDoneThreshold: '100', pinRejectCautionDone: 'true', houseTapMode: 'direct', statusSaveMode: 'inline', autoRefreshEnabled: 'true', veilOpacity: '60', roleNameAdmin: '区域係', roleNameMaintainer: '編集者', roleNameEditorPlus: '奉仕者α', roleNameEditor: '奉仕者', showRejectMemo: 'false', showCautionMemo: 'false', analysisEnabled: 'true', frameColorK: '#1a73e8', frameFillK: '4', frameColorA: '#8e24aa', frameFillA: '6', frameColorUse: '#188038', frameFillUse: '12', aptHatchColor: '#795548', aptFrameColor: '#795548', aptNote: 'この建物はアパート区域に取り分けられています', autoRefreshIntervalSec: '15', mapRotationEnabled: 'true', menuTitleEnabled: 'true', pinShadowEnabled: 'true', onboardingHelpEnabled: 'false', inputTheme: '3', logoMode: 'default', logoImage: '', mapTileSource: 'gsipale', mapInitMode: 'all', mapTileUrl: '', mapTileAttribution: '' };
       for (var dk in DF) if (s[dk] === undefined || s[dk] === null || s[dk] === '' && dk !== 'logoImage' && dk !== 'mapTileUrl' && dk !== 'mapTileAttribution') s[dk] = DF[dk];
-      ['showOtherBuildings', 'hideBaseBuildings', 'pinRejectCautionDone', 'autoRefreshEnabled', 'mapRotationEnabled', 'menuTitleEnabled', 'pinShadowEnabled', 'onboardingHelpEnabled', 'showRejectMemo', 'showCautionMemo', 'analysisEnabled'].forEach(function (k) { s[k] = String(s[k]); });
+      ['showOtherBuildings', 'showAllBuildings', 'hideBaseBuildings', 'pinRejectCautionDone', 'autoRefreshEnabled', 'mapRotationEnabled', 'menuTitleEnabled', 'pinShadowEnabled', 'onboardingHelpEnabled', 'showRejectMemo', 'showCautionMemo', 'analysisEnabled'].forEach(function (k) { s[k] = String(s[k]); });
       CT = JSON.parse(JSON.stringify(SADO.cats())).map(function (c) { c.old = c.name; return c; }); CT = CT.filter(function (c) { return c.kind !== 'A'; }).concat(CT.filter(function (c) { return c.kind === 'A'; })); CT0 = JSON.stringify(ctList());
-      ST = s; styleWas = String(s.mapBuildingStyle) + String(s.showOtherBuildings) + String(s.hideBaseBuildings); try { VS = JSON.parse(s.visitStatusList); } catch (e) { VS = DEF_VS.slice(); } if (!VS || !VS.length) VS = DEF_VS.slice();
+      ST = s; styleWas = String(s.mapBuildingStyle) + String(s.showOtherBuildings) + String(s.showAllBuildings) + String(s.hideBaseBuildings); try { VS = JSON.parse(s.visitStatusList); } catch (e) { VS = DEF_VS.slice(); } if (!VS || !VS.length) VS = DEF_VS.slice();
       VS = VS.map(function (x) { x.color = x.color || COL_BY[x.id] || '#6b7280'; return x; });
       var sel = function (k, list) { return '<select id="st-' + k + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (String(s[k]) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; };
-      var h = '<div class="card"><h3>動作設定</h3><div class="note">ここでの設定は、全員の画面に反映されます。</div>' +
-        TXT.slice(0, 1).map(function (f) { return stRow(f[1], f[2], '<input style="width:100%" id="st-' + f[0] + '" value="' + esc(s[f[0]]) + '">'); }).join('') +
-        stRow('読み込み中のロゴ', '読み込み中に出る、くるくる回る印です。「カスタム」では、好きな画像を使えます(自動で小さくします)。回転しても見た目のよい、正方形に近い画像がおすすめです。「設定を保存」で反映されます。', stSeg('logoMode', [['default', 'デフォルト(○)'], ['custom', 'カスタム']]) + '<div style="margin-top:8px"><img id="logoPrev" alt="" style="width:64px;height:64px;object-fit:contain;border:1px solid var(--border);border-radius:12px;background:#fff;' + (s.logoImage ? '' : 'display:none') + '"' + (s.logoImage ? ' src="' + esc(s.logoImage) + '"' : '') + '><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/gif" style="display:block;margin-top:6px"></div>') +
-        stRow('デフォルトのマップ取得先', '地図を開いたときに最初に使う背景です。「設定を保存」でその場で切り替わります。(OpenStreetMapと航空写真は、「地図を端末に保存」の対象外です)', sel('mapTileSource', [['gsipale', '国土地理院'], ['gsiphoto', '国土地理院(航空写真)'], ['osm', 'OpenStreetMap'], ['custom', '自分で指定']]) +
+      var tx = function (k) { var f = TXT.filter(function (x) { return x[0] === k; })[0]; return stRow(f[1], f[2], '<input style="width:100%" id="st-' + k + '" value="' + esc(s[k]) + '">'); };
+      // 似た項目ごとに、まとまり(カード)に分ける: [目印, 見出し, 説明, 中身]
+      var G = [
+        ['app', 'アプリの基本', '',
+          tx('appTitle') +
+          stSw('menuTitleEnabled', 'メニューのタイトル', '各メニューの上に、アプリの名前(例: 佐渡区域)を表示します。オフにすると表示しません。') +
+          stRow('読み込み中のロゴ', '読み込み中に出る、くるくる回る印です。「カスタム」では、好きな画像を使えます(自動で小さくします)。回転しても見た目のよい、正方形に近い画像がおすすめです。「設定を保存」で反映されます。', stSeg('logoMode', [['default', 'デフォルト(○)'], ['custom', 'カスタム']]) + '<div style="margin-top:8px"><img id="logoPrev" alt="" style="width:64px;height:64px;object-fit:contain;border:1px solid var(--border);border-radius:12px;background:#fff;' + (s.logoImage ? '' : 'display:none') + '"' + (s.logoImage ? ' src="' + esc(s.logoImage) + '"' : '') + '><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/gif" style="display:block;margin-top:6px"></div>') +
+          stSw('onboardingHelpEnabled', 'サイトを開いたときにヘルプを表示', 'はじめて開いた端末に、ヘルプ(使い方)を表示します。')],
+        ['map', '地図', '',
+          stRow('デフォルトのマップ取得先', '地図を開いたときに最初に使う背景です。「設定を保存」でその場で切り替わります。(OpenStreetMapと航空写真は、「地図を端末に保存」の対象外です)', sel('mapTileSource', [['gsipale', '国土地理院'], ['gsiphoto', '国土地理院(航空写真)'], ['osm', 'OpenStreetMap'], ['custom', '自分で指定']]) +
           '<div style="margin-top:6px"><div class="note">「自分で指定」のときだけ使います。画像のアドレス(https:// で始まり、{z}・{x}・{y} を含む)</div><input style="width:100%" id="st-mapTileUrl" value="' + esc(s.mapTileUrl) + '" placeholder="https://example.com/{z}/{x}/{y}.png"><div class="note" style="margin-top:4px">出典の表記(利用する地図サービスの規約に合わせて)</div><input style="width:100%" id="st-mapTileAttribution" maxlength="200" value="' + esc(s.mapTileAttribution) + '"></div>') +
-        stRow('地図の最初の表示', '全区域: すべての区域が画面に入る位置と縮尺で始まります。<br>指定する: 下の緯度・経度・拡大率で始まります(例: 緯度38.05、経度138.38、拡大率10)。', stSeg('mapInitMode', [['all', '全区域が入る位置'], ['custom', '指定する']]) +
+          stRow('地図の最初の表示', '全区域: すべての区域が画面に入る位置と縮尺で始まります。<br>指定する: 下の緯度・経度・拡大率で始まります(例: 緯度38.05、経度138.38、拡大率10)。', stSeg('mapInitMode', [['all', '全区域が入る位置'], ['custom', '指定する']]) +
           '<div class="row" style="margin-top:8px"><label for="st-mapLat">緯度　</label><input style="width:110px" id="st-mapLat" inputmode="decimal" value="' + esc(s.mapLat) + '"></div><div class="row" style="margin-top:6px"><label for="st-mapLng">経度　</label><input style="width:110px" id="st-mapLng" inputmode="decimal" value="' + esc(s.mapLng) + '"></div><div class="row" style="margin-top:6px"><label for="st-mapZoom">拡大率　</label><input style="width:110px" id="st-mapZoom" inputmode="numeric" value="' + esc(s.mapZoom) + '"></div>') +
-        stRow('デフォルトの入力スタイル', '建物の詳細で、訪問状況を選ぶ形です。各端末の「表示設定」で、端末ごとに変えることもできます。', stSeg('inputTheme', [['3', 'ボタン一覧'], ['2', 'ボタン'], ['1', 'プルダウン']])) +
-        stRow('区域メニューの進捗表示', '', stSeg('areaProgressView', [['graph', 'グラフ'], ['chips', '文字']])) +
-        stRow('建物の表示', '丸: 建物1つを丸で表します。<br>建物の形: QGISから取り込んだ建物の形で表します。形のない建物は丸のままです。集合住宅は、形の上にピンも出ます。<br>先に「取込・書出」で、建物の形を取り込んでください。', stSeg('mapBuildingStyle', [['circle', '丸'], ['shape', '建物の形']]) + (s.shapeVer ? '' : '<div class="note" style="margin-top:6px">まだ形を取り込んでいないので、「建物の形」を選んでも丸のままです。</div>')) +
-        stSw('showOtherBuildings', '記録しない建物も表示', '「建物の形」のときに、納屋・車庫など記録しない建物を、薄い灰色で区域の中に表示します。押しても何も起きず、進み具合にも数えません。神社・消防庫など名前のある建物は、拡大すると名前も出ます。') +
-        stSw('hideBaseBuildings', '背景の地図の建物を消す', '「建物の形」のときに、背景の地図(国土地理院・OpenStreetMap)に描かれている建物を消して、二重に見えないようにします。消すのは、選んでいる区域(と、同じ大きな区域の中)だけで、ほかの場所は地図の建物がそのまま見えます。航空写真は変わりません。編集モードの間は、位置合わせの目安になるよう消しません。') +
-        stRow('アパート区域の建物(国仲・遠方の区域を開いているとき)', '国仲・遠方の区域を開いているとき、その中にあるアパート区域の建物は、斜線の入った形で出ます(見るだけ。記録は、アパート区域を開いて付けます)。斜線の色・枠の色と、建物を押したときに出る文章を決めます。', '<div class="row"><span style="min-width:4.5em">斜線の色</span><input type="color" id="st-aptHatchColor" value="' + esc(s.aptHatchColor) + '"><span style="min-width:4em;margin-left:14px">枠の色</span><input type="color" id="st-aptFrameColor" value="' + esc(s.aptFrameColor) + '"></div><div class="note" style="margin-top:8px">建物の詳細に出す文章(100文字まで。空にすると標準の文章に戻ります)</div><input style="width:100%" id="st-aptNote" maxlength="100" value="' + esc(s.aptNote) + '">') +
-        stRow('マップ上で進捗を表示', 'ピン(シンプル): 未訪問・途中・完了でピンを色分けします。<br>サークル: 輪の色が部屋の状況の割合、中央の数字が残りの部屋の数です。<br>オフ: 色分けしません。', stSeg('mapProgressMode', [['simple', 'ピン(シンプル)'], ['circle', 'サークル'], ['off', 'オフ']])) +
-        stRow('訪問状況の選択肢', '建物の詳細・地図の丸をタップしたときの切り替え・地図の丸の色・右下の凡例・進捗表示など、アプリ全体の「訪問状況」に反映されます。上から順に表示・切り替わります。「訪問した扱い」と「完了扱い」で、進み具合の数え方が変わります。「未訪問」は消せません。', '<div id="vsBox"></div><div class="row"><button type="button" class="btn small" data-act="ad:vsAdd">選択肢を追加</button><button type="button" class="btn small" data-act="ad:vsReset">標準に戻す</button></div>') +
-        stRow('ピンの色の決まり', '建物ごとに、各部屋の訪問状況から色を決めます。色は上の「訪問状況の選択肢」の色です。完了: 完了扱いの部屋が下の割合以上(いちばん多い完了扱いの状況の色)／途中: 訪問した部屋がある(いちばん多い状況の色)／未訪問: それ以外(未訪問の色)。', '<div class="row"><label for="st-pinDoneThreshold">完了にする割合　</label>' + sel('pinDoneThreshold', [['100', '全部屋(100%)'], ['90', '90%以上'], ['80', '80%以上'], ['70', '70%以上'], ['60', '60%以上'], ['50', '50%以上']]) + '</div>' +
+          stSw('mapRotationEnabled', 'マップの回転', '2本指で地図を回したり、現在地の向きに合わせて地図を回したりする機能です。') +
+          stSw('autoRefreshEnabled', '地図の自動更新', '区域を開いている間、ほかの人の入力(訪問記録・手書きメモ)を自動で地図に反映します。建物の詳細を開いていなくても動きます(メニューを開いているときと、手書きメモを書いているときは休みます)。') +
+          stRow('更新の間隔', '間隔を短くするほど、アクセスが増えて重くなります。人数が多いときは15秒以上をおすすめします。', sel('autoRefreshIntervalSec', [['5', '5秒'], ['10', '10秒'], ['15', '15秒'], ['30', '30秒'], ['60', '60秒']]))],
+        ['bld', '地図の建物', '建物をどう描くかを決めます。「建物の表示」が「丸」のときは、その下の3つの切り替えは効きません。',
+          stRow('建物の表示', '丸: 建物1つを丸で表します。<br>建物の形: QGISから取り込んだ建物の形で表します。形のない建物は丸のままです。集合住宅は、形の上にピンも出ます。<br>先に「取込・書出」で、建物の形を取り込んでください。', stSeg('mapBuildingStyle', [['circle', '丸'], ['shape', '建物の形']]) + (s.shapeVer ? '' : '<div class="note" style="margin-top:6px">まだ形を取り込んでいないので、「建物の形」を選んでも丸のままです。</div>')) +
+          stSw('showAllBuildings', '選んでいない区域の建物も表示', '「建物の形」のときに、地図を大きく拡大すると、選んでいない区域の建物も薄い形でいつも出します(訪問状況の色は付きません)。建物を押すと、その区域を開けます。オフにすると、選んだ区域の建物だけを出します。地図の動きが重い端末だけ消したいときは、その端末の「設定」で切り替えられます。') +
+          stSw('showOtherBuildings', '記録しない建物も表示', '「建物の形」のときに、納屋・車庫など記録しない建物を、薄い灰色で表示します。押しても何も起きず、進み具合にも数えません。神社・消防庫など名前のある建物は、拡大すると名前も出ます。') +
+          stSw('hideBaseBuildings', '背景の地図の建物を消す', '「建物の形」のときに、背景の地図(国土地理院・OpenStreetMap)に描かれている建物を消して、二重に見えないようにします。消すのは、アプリの建物を出している場所だけで、ほかの場所は地図の建物がそのまま見えます。航空写真は変わりません。編集モードの間は、位置合わせの目安になるよう消しません。') +
+          stRow('アパート区域の建物(国仲・遠方の区域を開いているとき)', '国仲・遠方の区域を開いているとき、その中にあるアパート区域の建物は、斜線の入った形で出ます(見るだけ。記録は、アパート区域を開いて付けます)。斜線の色・枠の色と、建物を押したときに出る文章を決めます。', '<div class="row"><span style="min-width:4.5em">斜線の色</span><input type="color" id="st-aptHatchColor" value="' + esc(s.aptHatchColor) + '"><span style="min-width:4em;margin-left:14px">枠の色</span><input type="color" id="st-aptFrameColor" value="' + esc(s.aptFrameColor) + '"></div><div class="note" style="margin-top:8px">建物の詳細に出す文章(100文字まで。空にすると標準の文章に戻ります)</div><input style="width:100%" id="st-aptNote" maxlength="100" value="' + esc(s.aptNote) + '">')],
+        ['area', '区域の枠と色', '',
+          stRow('区域の分類と色と透過', '区域の区分の名称と、枠の色・枠の中の色の濃さ(0〜60%)の変更ができます。区分は追加・並べ替え・削除ができますが、区域が残っている分類は削除できません。', '<div id="ctBox"></div>' + [['Use', '使用中の区域']].map(function (f) { return '<div class="row" style="margin-top:6px"><span style="min-width:6.5em">' + f[1] + '</span><input type="color" id="st-frameColor' + f[0] + '" value="' + esc(s['frameColor' + f[0]]) + '"> <span class="note">濃さ</span><input type="number" min="0" max="60" style="width:64px" id="st-frameFill' + f[0] + '" value="' + esc(s['frameFill' + f[0]]) + '"><span class="note">%</span></div>'; }).join('')) +
+          stRow('選んだ区域の外の覆いの濃さ', '区域を選んだとき、区域の外側を白く(ダーク・航空写真では暗く)覆う濃さです。0%にすると覆いません。ダーク・航空写真では、ここで選んだ濃さより少し薄くなります。「設定を保存」でその場で変わります。', sel('veilOpacity', [['0', '0%(覆わない)'], ['10', '10%'], ['20', '20%'], ['30', '30%'], ['40', '40%'], ['50', '50%'], ['60', '60%(標準)'], ['70', '70%'], ['80', '80%'], ['90', '90%']]))],
+        ['rec', '訪問の記録', '',
+          stRow('訪問状況の選択肢', '建物の詳細・地図の丸をタップしたときの切り替え・地図の丸の色・右下の凡例・進捗表示など、アプリ全体の「訪問状況」に反映されます。上から順に表示・切り替わります。「訪問した扱い」と「完了扱い」で、進み具合の数え方が変わります。「未訪問」は消せません。', '<div id="vsBox"></div><div class="row"><button type="button" class="btn small" data-act="ad:vsAdd">選択肢を追加</button><button type="button" class="btn small" data-act="ad:vsReset">標準に戻す</button></div>') +
+          stRow('訪問状況の保存方法', 'すぐに保存: 訪問状況を変えた瞬間に保存します。(おすすめ)<br>まとめて保存: 詳細ウィンドウの「保存」ボタンを押すまで保存しません。', stSeg('statusSaveMode', [['inline', 'すぐに保存'], ['manual', 'まとめて保存']])) +
+          stRow('デフォルトの入力スタイル', '建物の詳細で、訪問状況を選ぶ形です。各端末の「表示設定」で、端末ごとに変えることもできます。', stSeg('inputTheme', [['3', 'ボタン一覧'], ['2', 'ボタン'], ['1', 'プルダウン']])) +
+          stSw('showRejectMemo', '拒否のメモを全員に表示', 'オフのときは、「拒否」の部屋のメモは' + esc(RN('admin')) + 'だけが見られます。オンにすると、' + esc(RN('editor')) + '・' + esc(RN('maintainer')) + 'にも表示します(編集は' + esc(RN('admin')) + 'だけです)。' + esc(RN('editorPlus')) + 'は、使用中の区域ではこの設定に関係なく見られ、編集もできます。') +
+          stSw('showCautionMemo', '注意のメモを全員に表示', 'オフのときは、「注意」の部屋のメモは' + esc(RN('admin')) + 'だけが見られます。オンにすると、' + esc(RN('editor')) + '・' + esc(RN('maintainer')) + 'にも表示します(編集は' + esc(RN('admin')) + 'だけです)。' + esc(RN('editorPlus')) + 'は、使用中の区域ではこの設定に関係なく見られ、編集もできます。')],
+        ['prog', '進み具合の見せ方', '',
+          stRow('マップ上で進捗を表示', 'ピン(シンプル): 未訪問・途中・完了でピンを色分けします。<br>サークル: 輪の色が部屋の状況の割合、中央の数字が残りの部屋の数です。<br>オフ: 色分けしません。', stSeg('mapProgressMode', [['simple', 'ピン(シンプル)'], ['circle', 'サークル'], ['off', 'オフ']])) +
+          stRow('ピンの色の決まり', '建物ごとに、各部屋の訪問状況から色を決めます。色は上の「訪問状況の選択肢」の色です。完了: 完了扱いの部屋が下の割合以上(いちばん多い完了扱いの状況の色)／途中: 訪問した部屋がある(いちばん多い状況の色)／未訪問: それ以外(未訪問の色)。', '<div class="row"><label for="st-pinDoneThreshold">完了にする割合　</label>' + sel('pinDoneThreshold', [['100', '全部屋(100%)'], ['90', '90%以上'], ['80', '80%以上'], ['70', '70%以上'], ['60', '60%以上'], ['50', '50%以上']]) + '</div>' +
           stSw('pinRejectCautionDone', '「注意」「拒否」の部屋を完了扱いにする', 'オンなら、注意・拒否の部屋は訪問していなくても完了扱いです。')) +
-        stRow('訪問状況の保存方法', 'すぐに保存: 訪問状況を変えた瞬間に保存します。(おすすめ)<br>まとめて保存: 詳細ウィンドウの「保存」ボタンを押すまで保存しません。', stSeg('statusSaveMode', [['inline', 'すぐに保存'], ['manual', 'まとめて保存']])) +
-        stSw('autoRefreshEnabled', '地図の自動更新', '区域を開いている間、ほかの人の入力(訪問記録・手書きメモ)を自動で地図に反映します。建物の詳細を開いていなくても動きます(メニューを開いているときと、手書きメモを書いているときは休みます)。') +
-        stRow('更新の間隔', '間隔を短くするほど、アクセスが増えて重くなります。人数が多いときは15秒以上をおすすめします。', sel('autoRefreshIntervalSec', [['5', '5秒'], ['10', '10秒'], ['15', '15秒'], ['30', '30秒'], ['60', '60秒']])) +
-        stSw('onboardingHelpEnabled', 'サイトを開いたときにヘルプを表示', 'はじめて開いた端末に、ヘルプ(使い方)を表示します。') +
-        stSw('showRejectMemo', '拒否のメモを全員に表示', 'オフのときは、「拒否」の部屋のメモは' + esc(RN('admin')) + 'だけが見られます。オンにすると、' + esc(RN('editor')) + '・' + esc(RN('maintainer')) + 'にも表示します(編集は' + esc(RN('admin')) + 'だけです)。' + esc(RN('editorPlus')) + 'は、使用中の区域ではこの設定に関係なく見られ、編集もできます。') +
-        stSw('showCautionMemo', '注意のメモを全員に表示', 'オフのときは、「注意」の部屋のメモは' + esc(RN('admin')) + 'だけが見られます。オンにすると、' + esc(RN('editor')) + '・' + esc(RN('maintainer')) + 'にも表示します(編集は' + esc(RN('admin')) + 'だけです)。' + esc(RN('editorPlus')) + 'は、使用中の区域ではこの設定に関係なく見られ、編集もできます。') +
-        stRow('区域の分類と色と透過', '区域の区分の名称と、枠の色・枠の中の色の濃さ(0〜60%)の変更ができます。区分は追加・並べ替え・削除ができますが、区域が残っている分類は削除できません。', '<div id="ctBox"></div>' + [['Use', '使用中の区域']].map(function (f) { return '<div class="row" style="margin-top:6px"><span style="min-width:6.5em">' + f[1] + '</span><input type="color" id="st-frameColor' + f[0] + '" value="' + esc(s['frameColor' + f[0]]) + '"> <span class="note">濃さ</span><input type="number" min="0" max="60" style="width:64px" id="st-frameFill' + f[0] + '" value="' + esc(s['frameFill' + f[0]]) + '"><span class="note">%</span></div>'; }).join('')) +
-        stRow('選んだ区域の外の覆いの濃さ', '区域を選んだとき、区域の外側を白く(ダーク・航空写真では暗く)覆う濃さです。0%にすると覆いません。ダーク・航空写真では、ここで選んだ濃さより少し薄くなります。「設定を保存」でその場で変わります。', sel('veilOpacity', [['0', '0%(覆わない)'], ['10', '10%'], ['20', '20%'], ['30', '30%'], ['40', '40%'], ['50', '50%'], ['60', '60%(標準)'], ['70', '70%'], ['80', '80%'], ['90', '90%']])) +
-        stRow('権限の表示名', 'アカウントの権限の名前です。メニュー・アカウントの一覧・履歴などに出ます(権限でできることは変わりません)。空にすると元の名前に戻ります。12文字まで。',
+          stSw('pinShadowEnabled', 'ピンの影', '地図のピンに影をつけます。オフにすると、地図の拡大・縮小が軽くなります。') +
+          stRow('区域メニューの進捗表示', '', stSeg('areaProgressView', [['graph', 'グラフ'], ['chips', '文字']]))],
+        ['ops', '運用と管理', '',
+          stRow('権限の表示名', 'アカウントの権限の名前です。メニュー・アカウントの一覧・履歴などに出ます(権限でできることは変わりません)。空にすると元の名前に戻ります。12文字まで。',
           [['roleNameAdmin', '区域係', 'すべての操作'], ['roleNameMaintainer', '編集者', '奉仕者の権限+建物・部屋の編集'], ['roleNameEditorPlus', '奉仕者α', '奉仕者の権限+使用中の区域の拒否・注意のメモをいつも見られて、印とメモを編集できる'], ['roleNameEditor', '奉仕者', '担当で使用中の区域の訪問記録']].map(function (x) {
             return '<div class="row" style="margin-top:6px"><input id="st-' + x[0] + '" maxlength="12" style="width:9em" placeholder="' + x[1] + '" value="' + esc(s[x[0]] || x[1]) + '"><span class="note" style="margin:0">' + x[2] + '</span></div>'; }).join('')) +
-        stSw('menuTitleEnabled', 'メニューのタイトル', '各メニューの上に、アプリの名前(例: 佐渡区域)を表示します。オフにすると表示しません。') +
-        stSw('mapRotationEnabled', 'マップの回転', '2本指で地図を回したり、現在地の向きに合わせて地図を回したりする機能です。') +
-        stSw('pinShadowEnabled', 'ピンの影', '地図のピンに影をつけます。オフにすると、地図の拡大・縮小が軽くなります。') +
-        stSw('analysisEnabled', '分析機能', '管理メニューに「分析」タブを表示します。オフにすると、タブが消えます(訪問の記録はオフの間も残るので、あとでオンにすると、その間の分も分析できます)。') +
-        '</div><div class="card"><h3>運用の設定</h3>' + TXT.slice(4).map(function (f) { return stRow(f[1], f[2], '<input style="width:100%" id="st-' + f[0] + '" value="' + esc(s[f[0]]) + '">'); }).join('') + '</div>' +
-        '<button class="btn primary block" data-act="ad:saveSettings">設定を保存</button><div class="note" style="margin-top:8px">ログインを必須にする設定は、このアプリでは常にオンです。電波が弱いときの一時保存と自動送信も、常にオンです。</div>';
+          tx('autoEndMonths') +
+          tx('fiscalStartMonth') +
+          stSw('analysisEnabled', '分析機能', '管理メニューに「分析」タブを表示します。オフにすると、タブが消えます(訪問の記録はオフの間も残るので、あとでオンにすると、その間の分も分析できます)。') +
+          tx('logDocId') +
+          tx('downloadFolderId')]
+      ];
+      var h = '<div class="card"><h3>動作設定</h3><div class="note">ここでの設定は、全員の画面に反映されます。変えたら「設定を保存」を押します。</div><div class="stidx">' + G.map(function (g) { return '<button type="button" class="btn secondary small" data-act="ad:stGo" data-v="' + g[0] + '">' + g[1] + '</button>'; }).join('') + '</div></div>' +
+        G.map(function (g) { return '<div class="card stgrp" id="stg-' + g[0] + '"><h3>' + g[1] + '</h3>' + (g[2] ? '<div class="note">' + g[2] + '</div>' : '') + g[3] + '</div>'; }).join('') +
+        '<div class="note">ログインを必須にする設定は、このアプリでは常にオンです。電波が弱いときの一時保存と自動送信も、常にオンです。</div><div class="stsave"><button class="btn primary block" data-act="ad:saveSettings">設定を保存</button></div>';
       body(h); vsDraw(); ctDraw();
     }, fail);
   }
@@ -654,13 +670,13 @@
     ids.forEach(function (k) { vals[k] = val('st-' + k); });
     vals.logoImage = ST.logoImage || '';
     ['logoMode', 'mapInitMode', 'inputTheme', 'areaProgressView', 'mapBuildingStyle', 'mapProgressMode', 'statusSaveMode'].forEach(function (k) { vals[k] = String(ST[k]); });
-    ['showOtherBuildings', 'hideBaseBuildings', 'pinRejectCautionDone', 'autoRefreshEnabled', 'onboardingHelpEnabled', 'showRejectMemo', 'showCautionMemo', 'mapRotationEnabled', 'menuTitleEnabled', 'pinShadowEnabled', 'analysisEnabled'].forEach(function (k) { var e = document.getElementById('sw-' + k); vals[k] = e && e.checked ? 'true' : 'false'; });
+    ['showOtherBuildings', 'showAllBuildings', 'hideBaseBuildings', 'pinRejectCautionDone', 'autoRefreshEnabled', 'onboardingHelpEnabled', 'showRejectMemo', 'showCautionMemo', 'mapRotationEnabled', 'menuTitleEnabled', 'pinShadowEnabled', 'analysisEnabled'].forEach(function (k) { var e = document.getElementById('sw-' + k); vals[k] = e && e.checked ? 'true' : 'false'; });
     vals.visitStatusList = JSON.stringify(VS.map(function (x) { return { id: x.id, label: x.label, visited: !!x.visited, done: !!x.done, color: x.color }; }));
     toast('保存しました。');
     api('saveSettings', { values: vals }).then(function () {
       var gs = SADO.S && SADO.S.settings; if (gs) { gs.veilOpacity = Number(vals.veilOpacity); gs.aptHatchColor = vals.aptHatchColor; gs.aptFrameColor = vals.aptFrameColor; gs.aptNote = String(vals.aptNote || '').trim(); if (SADO.S.cur && SADO.drawBuildings) SADO.drawBuildings(false); ['roleNameAdmin', 'roleNameMaintainer', 'roleNameEditorPlus', 'roleNameEditor'].forEach(function (k) { gs[k] = String(vals[k] || '').trim(); }); if (SADO.applySettingsNow) SADO.applySettingsNow(); } // 区域の外の覆いの濃さ・権限の表示名は、その場で変える
-      if (!cDirty) { var sty = vals.mapBuildingStyle + vals.showOtherBuildings + vals.hideBaseBuildings; if (sty !== styleWas) { styleWas = sty; return SADO.refreshBootstrap(); } return; } // 建物の表示を変えたら、地図にすぐ出す
-      styleWas = vals.mapBuildingStyle + vals.showOtherBuildings + vals.hideBaseBuildings; return api('saveCategories', { list: cl }).then(function (r) {
+      if (!cDirty) { var sty = vals.mapBuildingStyle + vals.showOtherBuildings + vals.showAllBuildings + vals.hideBaseBuildings; if (sty !== styleWas) { styleWas = sty; return SADO.refreshBootstrap(); } return; } // 建物の表示を変えたら、地図にすぐ出す
+      styleWas = vals.mapBuildingStyle + vals.showOtherBuildings + vals.showAllBuildings + vals.hideBaseBuildings; return api('saveCategories', { list: cl }).then(function (r) {
         toast('区域の分類を保存しました。' + (r && r.renamed ? '(区域 ' + r.renamed + '件の区分を書き換えました)' : ''), 3500);
         C.ad = null; if (SADO.adminInvalidate) SADO.adminInvalidate();
         return SADO.refreshBootstrap().then(function () { if (SADO.drawFrames) SADO.drawFrames(); if (tab === 'settings') loadSettings(); });
@@ -1422,6 +1438,7 @@
       case 'userDel': if (window.confirm('ユーザー「' + v + '」を削除します。よろしいですか？')) after(api('deleteUser', { loginId: v }), '削除しました。', function () { loadAccounts(true); }); break;
       case 'groupAdd': after(api('saveGroup', { groupName: val('ngName') }), '追加しました。', function () { bump(); loadAccounts(true); }); break;
       case 'groupDel': if (window.confirm('このグループを削除します。よろしいですか？')) after(api('deleteGroup', { groupId: v }), '削除しました。', function () { bump(); loadAccounts(true); }); break;
+      case 'stGo': { var sg = document.getElementById('stg-' + v); if (sg) sg.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
       case 'saveSettings': saveSettingsNow(); break;
       case 'seg': ST[t.getAttribute('data-k')] = v; [].slice.call(t.parentNode.children).forEach(function (x) { x.classList.toggle('on', x === t); }); break;
       case 'ctUp': ctSync(); f = +v; if (f > 0 && (CT[f - 1].kind === 'A') === (CT[f].kind === 'A')) { var ct1 = CT[f - 1]; CT[f - 1] = CT[f]; CT[f] = ct1; } ctDraw(); break;
