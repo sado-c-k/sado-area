@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v191'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v192'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -517,8 +517,8 @@
       if (map.createPane && L.svg) { map.createPane('sadoFrames'); map.getPane('sadoFrames').style.zIndex = 350; var rp = map.options.renderer && map.options.renderer.options && map.options.renderer.options.padding; frameRenderer = L.svg({ pane: 'sadoFrames', padding: rp || 0.1 }); }
       if (map.createPane && L.svg) { var hp = map.createPane('sadoHand'); hp.style.zIndex = 660; hp.style.pointerEvents = 'none'; H.renderer = L.svg({ pane: 'sadoHand', padding: rp || 0.1 }); } // 手書きメモの層: いちばん上に出すが、押しても反応しない(下の建物が押せる)
     } catch (e) { frameRenderer = null; }
-    try { if (map.createPane && L.svg) { var ap = map.createPane('sadoAround'); ap.style.zIndex = 360; ap.style.pointerEvents = 'none'; arRend = L.svg({ pane: 'sadoAround', padding: rp || 0.1 }); } } catch (e) { arRend = null; } // 周りの建物の層: 区域の枠より上、選んだ区域の建物より下。押しても反応しない(押した場所は、地図のほうで調べる)
-    frameLayer = L.layerGroup().addTo(map); arLayer = L.layerGroup().addTo(map); bLayer = L.layerGroup().addTo(map); map.on('click', arTapMap);
+    try { if (map.createPane && L.svg) { var ap = map.createPane('sadoAround'); ap.style.zIndex = 345; ap.style.pointerEvents = 'none'; arRend = L.svg({ pane: 'sadoAround', padding: rp || 0.1 }); } } catch (e) { arRend = null; } // 周りの建物の層: 区域の枠と、選んだ区域の外の白い覆い(350)より下。押しても反応しない(押した場所は、枠のほうで調べる)
+    frameLayer = L.layerGroup().addTo(map); arLayer = L.layerGroup().addTo(map); bLayer = L.layerGroup().addTo(map);
     SADO.map = map;
   }
   function renderLegend() { renderFrameSw(); applyFrameVars();
@@ -978,7 +978,7 @@
   // 30分たったマス・この端末で建物を編集したあとは、表示したときに変わっていないかを確かめる(同じなら、中身は受け取らない)
   // 描くのは、マスごとに2つの図形(記録する建物・記録しない建物)だけ。マスが変わったときも、増えた分だけ描く
   var ARZ = 16, ARZ2 = 17, ARMAX = 36, ARAGE = 1800000, arLayer = null, arRend = null, arLy = [], arRoad = [];
-  var AR = { sv: '', rv: '', t: {}, r: {}, p: {}, h: {}, c: {}, y: {}, keys: [], busy: false, tm: null, pt: null, tap: null }; // t: マス → [形](頭の ! は記録しない建物)、r: マス → [[道路ID, 種類, 形]]、p: ほどいた座標、h: マスの印、c: 確かめた時刻、y: 描いたもの
+  var AR = { sv: '', rv: '', t: {}, r: {}, p: {}, h: {}, c: {}, y: {}, keys: [], busy: false, tm: null, pt: null }; // t: マス → [形](頭の ! は記録しない建物)、r: マス → [[道路ID, 種類, 形]]、p: ほどいた座標、h: マスの印、c: 確かめた時刻、y: 描いたもの
   var AR_REC = { color: '#66717d', weight: 0.9, opacity: 0.9, fillColor: '#b9c2cc', fillOpacity: 0.5, interactive: false, className: 'sado-near' };
   function arApt() { return !!map && !!S.cur && !S.merged && shapeMode() && isAptCat(areaById(S.cur) || {}); }
   function arAllOk() { return shapeMode() && cfg('showAllBuildings', false) === true; } // 全員分の設定(動作設定の「選んでいない区域の建物も表示」)
@@ -1036,13 +1036,7 @@
     if (!hit) return ''; var c = innerPt(hit.ll[0][0]), C = frameCtx(), l = frameFeatures().filter(function (f) { var a = C.byId[f.areaId]; return a && !a.isParent && C.inMap[a.areaId] && C.shown(a) && inGeo(f.geometry, c[0], c[1]); }); // 小さな区域を先に(アパート区域の枠と重なっているとき)
     return (l.filter(function (f) { return C.byId[f.areaId].parentId; })[0] || l[0] || { areaId: '' }).areaId;
   }
-  function arTapFrame(ev) { var id = !S.cur && arHit(ev && ev.latlng, true); if (!id) return false; selectArea(id); return true; } // 区域を選んでいないとき: 建物を押したら、その建物の区域を開く
-  function arTapMap(ev) { // 区域を選んでいるとき: ほかの区域の建物を押したら知らせ、もう一度押したら開く(記録の途中に、誤って区域が変わらないように)
-    if (!S.cur || S.edit) return; try { var tg = ev.originalEvent && ev.originalEvent.target; if (tg && tg.classList && tg.classList.contains('leaflet-interactive')) return; } catch (e) {} // 選んでいる区域の建物・枠を押したときは、そちらで受ける
-    var id = arHit(ev && ev.latlng), a = id && areaById(id), was = AR.tap; AR.tap = null; if (!a || id === S.cur || (S.merged && (S.kids || []).indexOf(id) >= 0)) return;
-    if (was && was.id === id && Date.now() - was.t < 5000) { if (S.sheetBid && draftCount() && !window.confirm('保存していない訪問状況があります。破棄して、「' + a.areaName + '」を開きますか？')) return; selectArea(id); return; }
-    AR.tap = { id: id, t: Date.now() }; toast('「' + a.areaName + '」の建物です。もう一度押すと、この区域を開きます。', 4500);
-  }
+  function arTapFrame(ev) { var id = !S.cur && arHit(ev && ev.latlng, true); if (!id) return false; selectArea(id); return true; } // 区域を選んでいないとき: 建物を押したら、その建物の区域を開く。区域を選んでいる間は、区域の外の建物を押しても何もしない(「戻る」で選択なしに戻るまで、ほかの区域に切り替わらない)
   function arReset() { AR.keys = []; arPaint(); arLater(10); }
   SADO.around = function () { return { on: arOn(), all: arAll(), apt: arApt(), keys: AR.keys.slice(), layers: arLy, busy: AR.busy, t: AR.t, r: AR.r, h: AR.h, c: AR.c, y: AR.y, sync: arSync, hit: arHit, zone: function () { return zoneA; } }; }; // 動作確認用
   // 編集モード: 選んでいる区域にある、記録しない建物の一覧 [{ enc, name, pt: 中の1点, ll }]。アパートの区域では、写っている範囲
