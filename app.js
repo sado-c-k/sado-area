@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v189'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v190'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -1051,19 +1051,28 @@
   function shapeR(bb) { var a = bb.getSouthWest(), c = bb.getNorthEast(), h = (c.lat - a.lat) * 111320, w = (c.lng - a.lng) * 111320 * Math.cos(a.lat * Math.PI / 180); return Math.max(1.4, Math.min(4.6, Math.min(h, w) / 2)); }
 
   // すでに端末(メモリ・保存領域)にある区域は、待たずにすぐ出す。最新のデータは裏で取り直す(アプリを開く時に先に取っておくので、切り替えがパッと出る)
-  var bgT = {};
+  var bgT = {}, bgP = {}; // bgP: 裏での確認が終わったことを知らせる約束(freshBld が待つ)
   function bgRefresh(areaId) {
     if (!S.online || !S.token || (S.merged && areaId === S.cur) || (bgT[areaId] && Date.now() - bgT[areaId] < 30000)) return; bgT[areaId] = Date.now(); // 大きな区域を開いているときは、まとめたデータを上書きしない
     // 手元のデータの版を送り、サーバーの内容が同じなら中身を受け取らない(以前は毎回すべて受け取り、送信時刻の違いで「変わった」と判断して描き直していた)
     var t0 = Date.now(), c0 = S.data[areaId], prm = { areaId: areaId }; if (c0 && c0.ver && !c0.merged) prm.ifVer = c0.ver; askGeo(areaId, prm);
-    api('getAreaData', prm, true).then(function (d) {
+    bgP[areaId] = api('getAreaData', prm, true).then(function (d) {
       if (!d || d.same) { if (S.data[areaId]) S.data[areaId]._loaded = Date.now(); if (d && takeShapes(areaId, d) && S.cur === areaId) drawBuildings(false); return; } // 編集モードでも形を出すので、形が遅れて届いたら描き直す
       if (S.merged && areaId === S.cur) return;
       if (S.editedAt && S.editedAt >= t0) { bgT[areaId] = 0; return; } // 聞いてから答えが届くまでの間に、編集モードで保存した: 古い内容で上書きしない
       if (S.sheetBid && draftCount()) return; // 入力途中のものがあるときは、そのままにしておく
-      takeShapes(areaId, d); d._loaded = Date.now(); S.data[areaId] = d; dataRev++; idb.set('area', areaId, d); applyQueue(areaId).then(function () { if (S.merged && S.kids && S.kids.indexOf(areaId) >= 0 && !S.edit && !(S.sheetBid && draftCount())) { mergeKids(S.cur, true); if (S.sheetBid) renderSheet(); return; } /* 変わった区域はもう読んだので、ほかの区域は読み直さずにまとめ直すだけ */ /* 地図は selectParent の中で描き直す */ if (S.cur === areaId) { drawBuildings(false); if (S.sheetBid && !S.edit) renderSheet(); } if (!$('#home').classList.contains('hidden')) renderHome(); });
-    }, function () {});
+      takeShapes(areaId, d); d._loaded = Date.now(); S.data[areaId] = d; dataRev++; idb.set('area', areaId, d); return applyQueue(areaId).then(function () { if (S.merged && S.kids && S.kids.indexOf(areaId) >= 0 && !S.edit && !(S.sheetBid && draftCount())) { mergeKids(S.cur, true); if (S.sheetBid) renderSheet(); return; } /* 変わった区域はもう読んだので、ほかの区域は読み直さずにまとめ直すだけ */ /* 地図は selectParent の中で描き直す */ if (S.cur === areaId) { drawBuildings(false); if (S.sheetBid && !S.edit) renderSheet(); } if (!$('#home').classList.contains('hidden')) renderHome(); });
+    }, function () { bgT[areaId] = 0; });
   }
+  SADO._bg = bgT; // 動作確認用
+  // 開いた区域から建物を探す(検索・報告から開くとき)。区域は、端末に残っている前の内容で先に開くので、そこにない建物(あとから増えた・取り込み直した)は、裏での確認が終わるのを待って、もう一度探す。
+  // 返すもの: { b: 建物(なければ null), sure: 最新の内容で確かめたか }
+  function freshBld(areaId, hit) {
+    var t0 = Date.now(), look = function () { var d = S.data[areaId], b = d && d.buildings && d.buildings.filter(hit)[0]; return { b: b || null, sure: !!b || !!(d && (d._loaded || 0) > t0 - 15000) }; };
+    var r = look(); if (r.b || r.sure || !S.online || !S.token) return Promise.resolve(r); toast('最新の内容を確かめています…', 8000);
+    return Promise.resolve(bgP[areaId]).then(function () { var x = look(); if (x.b || x.sure || !isCur(areaId)) return x; bgT[areaId] = 0; bgRefresh(areaId); return Promise.resolve(bgP[areaId]).then(look); }).then(function (x) { if (x.b) toast('', 1); return x; });
+  }
+  var GONE = 'この建物は、今はこの区域にありません(削除されたか、別の区域に移りました)。', UNSURE = 'この建物は、端末に残っている内容にはありません。最新の内容を確かめられなかったので、電波のあるところで、もう一度開いてください。';
   function loadAreaData(areaId, force, lite) { // lite: 自動更新。サーバーの内容が手元と同じなら、中身を受け取らない
     if (S.merged && areaId === S.cur) return selectParent(areaId, true, lite); // 大きな区域を開いているときは、小さな区域をまとめ直す(まとめたデータを空の親データで上書きしない)
     // 一括クリアなどのあとは、それより前に読み込んだデータを使わず、サーバーから読み直す(古い訪問状況を一瞬でも見せない)
@@ -1219,21 +1228,21 @@
   }
   // 区域が選ばれていないとき、上のバーで、区域名・建物の名前を探して開く。
   // 建物の名前は、名前の一覧(全部で1〜2千件)を端末に持っておいて探す(打つたびに通信しない。圏外でも探せる)。一覧は、検索欄を使い始めたときに確かめ、変わっていれば受け取る(30分に1回まで)
-  var NM = { v: '', l: null, at: 0, busy: false, read: false, all: false, dead: false };
+  var NM = { v: '', l: null, ok: 0, by: {}, at: 0, busy: false, read: false, all: false, dead: false };
   function nmKey(s) { // 全角・半角、大文字・小文字、ひらがな・カタカナ、空白や「・」「-」のちがいをなくして比べる
     s = String(s == null ? '' : s); try { if (s.normalize) s = s.normalize('NFKC'); } catch (e) {}
     return s.toLowerCase().replace(/[\s　・･.,、。'’"()\[\]「」『』【】&＆]/g, '').replace(/[-‐‑–—―−ｰ]/g, 'ー').replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 96); });
   }
-  function nmSet(o) { var l = []; (o.a || []).forEach(function (x) { for (var i = 0; i + 1 < x[1].length; i += 2) l.push({ a: String(x[0]), n: String(x[1][i]), i: String(x[1][i + 1]), k: nmKey(x[1][i]) }); }); NM.v = String(o.v || ''); NM.l = l; }
+  function nmSet(o) { var l = []; (o.a || []).forEach(function (x) { for (var i = 0; i + 1 < x[1].length; i += 2) l.push({ a: String(x[0]), n: String(x[1][i]), i: String(x[1][i + 1]), k: nmKey(x[1][i]) }); }); NM.by = {}; l.forEach(function (x) { NM.by[x.i] = x.a; }); NM.v = String(o.v || ''); NM.l = l; }
   function nmLoad() {
-    if (NM.busy) return; if (!NM.read) { NM.read = true; NM.busy = true; idb.get('kv', 'names').then(function (o) { if (o && o.v) nmSet(o); }).then(null, function () {}).then(function () { NM.busy = false; hdrSearch(); nmLoad(); }); return; }
+    if (NM.busy) return; if (!NM.read) { NM.read = true; NM.busy = true; idb.get('kv', 'names').then(function (o) { if (o && o.v) { nmSet(o); NM.ok = o.t || 0; } }).then(null, function () {}).then(function () { NM.busy = false; hdrSearch(); nmLoad(); }); return; }
     if (!S.online || !S.token || (NM.at && Date.now() - NM.at < 1800000)) return; NM.busy = true;
-    api('getNames', { ifVer: NM.v }, true).then(function (r) { NM.at = Date.now(); NM.dead = false; if (!r.same) { nmSet(r); idb.set('kv', 'names', { v: r.v, a: r.a }); } }, function () { NM.at = Date.now() - 1740000; NM.dead = true; }).then(function () { NM.busy = false; hdrSearch(); }); // 失敗したときは、1分たったらやり直せる
+    api('getNames', { ifVer: NM.v }, true).then(function (r) { var n = Date.now(); NM.at = r.old ? n - 1740000 : n; NM.ok = Math.max(NM.ok, r.old ? n - 7200000 : n); NM.dead = false; if (!r.same) { nmSet(r); idb.set('kv', 'names', { v: r.v, a: r.a, t: NM.ok }); } }, function () { NM.at = Date.now() - 1740000; NM.dead = true; }).then(function () { NM.busy = false; hdrSearch(); }); // 失敗したときは、1分たったらやり直せる
   }
-  function nmFind(q, ids) { // ids: 探す区域。端末が開いている区域は、一覧ではなく、手元の新しい名前で探す
+  function nmFind(q, ids) { // ids: 探す区域。端末が開いている区域は、一覧ではなく、手元の新しい名前で探す。手元の内容が一覧より古いとき(前に開いたまま)は、一覧も合わせて探す
     var out = [], put = function (a, n, i, k) { var p = k.indexOf(q); if (p >= 0) out.push({ a: a, n: n, i: i, r: k === q ? 0 : p === 0 ? 1 : 2 }); }, own = {};
-    Object.keys(S.data).forEach(function (id) { var d = S.data[id]; if (!ids[id] || !d || d.merged || !d.buildings) return; own[id] = 1; d.buildings.forEach(function (b) { var n = String(b.buildingName || '').trim(); if (n) put(id, n, String(b.buildingId), nmKey(n)); }); });
-    (NM.l || []).forEach(function (x) { if (ids[x.a] && !own[x.a]) put(x.a, x.n, x.i, x.k); });
+    Object.keys(S.data).forEach(function (id) { var d = S.data[id]; if (!ids[id] || !d || d.merged || !d.buildings) return; var old = NM.l && (d._loaded || 0) < NM.ok && !(S.editedAt > NM.ok), o = own[id] = old ? {} : 1; d.buildings.forEach(function (b) { var n = String(b.buildingName || '').trim(), i = String(b.buildingId), i10 = i.slice(0, 10), l = out.length; if (!n || (old && NM.by[i10] && NM.by[i10] !== id)) return; put(id, n, i, nmKey(n)); if (old && out.length > l) o[i10] = 1; }); });
+    (NM.l || []).forEach(function (x) { var o = own[x.a]; if (ids[x.a] && (!o || (o !== 1 && !o[x.i]))) put(x.a, x.n, x.i, x.k); });
     return out.sort(function (x, y) { var c = areaById(x.a), d = areaById(y.a); return x.r - y.r || (d.canEdit ? 1 : 0) - (c.canEdit ? 1 : 0) || x.n.length - y.n.length || ids[x.a] - ids[y.a]; }); // ぴったり → 先頭が合う → 途中が合う。同じなら、記録できる区域のものを先に
   }
   SADO._nm = NM;
@@ -2180,8 +2189,8 @@
   SADO.showBuilding = function (areaId, pid) {
     var a = areaById(areaId); if (!a) return Promise.resolve(false); closePanels();
     return selectArea(areaId).then(function () { if (!isCur(areaId) || !S.data[areaId]) return false; return new Promise(function (ok) { setTimeout(function () { // 区域の全体を映し終わってから、建物に寄る
-      if (!isCur(areaId)) { ok(false); return; } var b = S.data[areaId].buildings.filter(function (x) { return String(x.buildingId).indexOf(pid) === 0; })[0];
-      if (b && b.lat != null && b.lat !== '') focusBld(areaId, b); else { NM.at = 0; toast(b ? 'この建物は、場所が登録されていません。' : 'この建物は、今はこの区域にありません(削除されたか、別の区域に移りました)。', 5000); if (b) openBuilding(b.buildingId); } ok(!!b); }, 300); }); });
+      if (!isCur(areaId)) { ok(false); return; } freshBld(areaId, function (x) { return String(x.buildingId).indexOf(pid) === 0; }).then(function (f) { var b = f.b; if (!isCur(areaId)) { ok(false); return; }
+        if (b && b.lat != null && b.lat !== '') focusBld(areaId, b); else { if (!b) NM.at = 0; toast(b ? 'この建物は、場所が登録されていません。' : f.sure ? GONE : UNSURE, 6000); if (b) openBuilding(b.buildingId); } ok(!!b); }); }, 300); }); });
   };
   SADO.showReport = function (r) {
     var a = areaById(r.areaId), bid = String(r.buildingId || ''), has = r.lat !== '' && r.lat != null && r.lng !== '' && r.lng != null; if (!a) { toast('この区域は、今はありません(削除されたか、非表示です)。', 4000); return Promise.resolve(false); }
@@ -2190,13 +2199,12 @@
     return selectArea(a.areaId).then(function () {
       if (!isCur(a.areaId)) return false; if (!bid && !has) return true;
       return new Promise(function (ok) { setTimeout(function () { // 区域の全体を映し終わってから、建物に寄る
-        if (!isCur(a.areaId)) { ok(false); return; }
-        var b = bid && S.data[a.areaId].buildings.filter(function (x) { return x.buildingId === bid; })[0];
+        if (!isCur(a.areaId)) { ok(false); return; } (bid ? freshBld(a.areaId, function (x) { return x.buildingId === bid; }) : Promise.resolve({ b: null, sure: true })).then(function (f) { var b = f.b; if (!isCur(a.areaId)) { ok(false); return; }
         if (b && b.lat != null && b.lat !== '') {
           focusBld(a.areaId, b);
-        } else if (has) { closeSheet(true); lookAt(Number(r.lat), Number(r.lng)); repMark(Number(r.lat), Number(r.lng)); toast('この建物は、今はこの区域にありません(削除されたか、別の区域に移りました)。報告したときの場所を示しています。', 6000); }
-        else toast('この建物は、今はこの区域にありません(削除されたか、別の区域に移りました)。', 5000);
-        ok(true);
+        } else if (has) { closeSheet(true); lookAt(Number(r.lat), Number(r.lng)); repMark(Number(r.lat), Number(r.lng)); if (bid) toast((f.sure ? GONE : UNSURE) + '報告したときの場所を示しています。', 6000); }
+        else toast(f.sure ? GONE : UNSURE, 6000);
+        ok(true); });
       }, 320); });
     });
   };
