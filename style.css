@@ -361,9 +361,12 @@ html.no-pin-shadow .pin-pie{box-shadow:none}
 #hdr input#hdrQ:focus{outline:0}
 #hdrRes{position:absolute;left:10px;right:66px;top:calc(60px + var(--safe-t));z-index:1001;max-height:50%;overflow:auto;background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow-2);-webkit-overflow-scrolling:touch}
 #appScreen.has-edit #hdrRes{right:142px}
+body.editing #hdrRes{z-index:1201}
 #hdrRes button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);background:transparent;padding:11px 14px;font-weight:700;cursor:pointer}
 #hdrRes button small{color:var(--text-3);font-weight:600;margin-left:6px}
 #hdrRes .none{padding:12px 14px;color:var(--text-3)}
+#hdrRes .hsec{padding:9px 14px 5px;color:var(--text-3);font-size:.82em;font-weight:700;background:var(--surface-2,transparent);border-bottom:1px solid var(--border)}
+#hdrRes button.more{color:var(--primary);font-weight:600}
 .leaflet-bottom.leaflet-left{margin-bottom:6px}
 .leaflet-control-zoom{border:0!important;border-radius:23px!important;overflow:hidden;box-shadow:0 1px 6px rgba(60,64,67,.35)!important}
 .leaflet-control-zoom a{width:44px!important;height:40px!important;line-height:40px!important;font-size:22px!important;background:var(--surface)!important;color:var(--text)!important}

@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v187'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v189'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -185,7 +185,7 @@
       toast('キャッシュを削除しています…', 8000);
       var jobs = []; try { localStorage.removeItem('sado-tiles-done'); localStorage.removeItem('sado-logo-cache'); } catch (e) {}
       if (hasCaches()) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches['delete'](k); })); }));
-      jobs.push(idb.clear('area'), idb.clear('geo'), idb.del('kv', 'bootstrap'), idb.del('kv', 'frames'), idb.del('kv', 'frames2'), idb.del('kv', 'frm'), idb.del('kv', 'pub')); try { localStorage.removeItem('sado-fsig-frames'); localStorage.removeItem('sado-fsig-frames2'); } catch (e) {}
+      jobs.push(idb.clear('area'), idb.clear('geo'), idb.del('kv', 'bootstrap'), idb.del('kv', 'frames'), idb.del('kv', 'frames2'), idb.del('kv', 'frm'), idb.del('kv', 'names'), idb.del('kv', 'pub')); try { localStorage.removeItem('sado-fsig-frames'); localStorage.removeItem('sado-fsig-frames2'); } catch (e) {}
       if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
       Promise.all(jobs.map(function (j) { return Promise.resolve(j)['catch'](function () {}); })).then(function () { location.reload(); });
     };
@@ -224,7 +224,7 @@
     window.addEventListener('offline', function () { setOnline(false); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { probe(); setTimeout(flush, 300 + Math.random() * 2200); } }); // アプリを画面に戻したときも、少しずらして送る
     setTimeout(function () { setInterval(function () { if (idb.loose() && !flushing) idb.settle(); if (S.token) flush(); }, 30000); }, Math.random() * 30000); // 30秒ごとの送り直しも、端末ごとに時刻をずらす
-    document.addEventListener('click', onClick);
+    document.addEventListener('click', onClick); document.addEventListener('focusin', function (ev) { if (ev.target && ev.target.id === 'hdrQ') nmLoad(); }); // 検索欄を押したら、建物の名前の一覧を用意しておく
     idb.open().then(function () { return Promise.all([idb.get('kv', 'session'), idb.get('kv', 'bootstrap'), idb.get('kv', 'pub'), idb.get('kv', 'frames'), idb.get('kv', 'frm')]); }).then(function (r) {
       S.pub = r[2] || null; if (r[4] && r[4].v && r[4].m) { setFrm(r[4]); if (r[3]) { idb.del('kv', 'frames'); idb.del('kv', 'frames2'); } /* 移す前の枠の控えが残っていれば片づける */ } else S.frames = r[3] || null;
       if (r[0] && r[0].token) {
@@ -1217,17 +1217,42 @@
     var a = on && areaById(on), t = $('#hdrTitle'), q = $('#hdrQ');
     var sk = S.merged && S.sub && areaById(S.sub); t.textContent = a ? (sk ? sk.areaName : a.areaName + '') : ''; t.style.display = on ? '' : 'none'; if (q) { q.style.display = on ? 'none' : ''; if (on) { q.value = ''; hdrSearch(); } }
   }
-  // 区域が選ばれていないとき、上のバーで区域名を探して開く(旧GASと同じ)
+  // 区域が選ばれていないとき、上のバーで、区域名・建物の名前を探して開く。
+  // 建物の名前は、名前の一覧(全部で1〜2千件)を端末に持っておいて探す(打つたびに通信しない。圏外でも探せる)。一覧は、検索欄を使い始めたときに確かめ、変わっていれば受け取る(30分に1回まで)
+  var NM = { v: '', l: null, at: 0, busy: false, read: false, all: false, dead: false };
+  function nmKey(s) { // 全角・半角、大文字・小文字、ひらがな・カタカナ、空白や「・」「-」のちがいをなくして比べる
+    s = String(s == null ? '' : s); try { if (s.normalize) s = s.normalize('NFKC'); } catch (e) {}
+    return s.toLowerCase().replace(/[\s　・･.,、。'’"()\[\]「」『』【】&＆]/g, '').replace(/[-‐‑–—―−ｰ]/g, 'ー').replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 96); });
+  }
+  function nmSet(o) { var l = []; (o.a || []).forEach(function (x) { for (var i = 0; i + 1 < x[1].length; i += 2) l.push({ a: String(x[0]), n: String(x[1][i]), i: String(x[1][i + 1]), k: nmKey(x[1][i]) }); }); NM.v = String(o.v || ''); NM.l = l; }
+  function nmLoad() {
+    if (NM.busy) return; if (!NM.read) { NM.read = true; NM.busy = true; idb.get('kv', 'names').then(function (o) { if (o && o.v) nmSet(o); }).then(null, function () {}).then(function () { NM.busy = false; hdrSearch(); nmLoad(); }); return; }
+    if (!S.online || !S.token || (NM.at && Date.now() - NM.at < 1800000)) return; NM.busy = true;
+    api('getNames', { ifVer: NM.v }, true).then(function (r) { NM.at = Date.now(); NM.dead = false; if (!r.same) { nmSet(r); idb.set('kv', 'names', { v: r.v, a: r.a }); } }, function () { NM.at = Date.now() - 1740000; NM.dead = true; }).then(function () { NM.busy = false; hdrSearch(); }); // 失敗したときは、1分たったらやり直せる
+  }
+  function nmFind(q, ids) { // ids: 探す区域。端末が開いている区域は、一覧ではなく、手元の新しい名前で探す
+    var out = [], put = function (a, n, i, k) { var p = k.indexOf(q); if (p >= 0) out.push({ a: a, n: n, i: i, r: k === q ? 0 : p === 0 ? 1 : 2 }); }, own = {};
+    Object.keys(S.data).forEach(function (id) { var d = S.data[id]; if (!ids[id] || !d || d.merged || !d.buildings) return; own[id] = 1; d.buildings.forEach(function (b) { var n = String(b.buildingName || '').trim(); if (n) put(id, n, String(b.buildingId), nmKey(n)); }); });
+    (NM.l || []).forEach(function (x) { if (ids[x.a] && !own[x.a]) put(x.a, x.n, x.i, x.k); });
+    return out.sort(function (x, y) { var c = areaById(x.a), d = areaById(y.a); return x.r - y.r || (d.canEdit ? 1 : 0) - (c.canEdit ? 1 : 0) || x.n.length - y.n.length || ids[x.a] - ids[y.a]; }); // ぴったり → 先頭が合う → 途中が合う。同じなら、記録できる区域のものを先に
+  }
+  SADO._nm = NM;
   function hdrSearch() {
-    var box = $('#hdrRes'), q = ($('#hdrQ').value || '').replace(/[\s　]/g, '').toLowerCase(); if (!box) return;
+    var box = $('#hdrRes'), raw = $('#hdrQ').value || '', q = nmKey(raw); if (!box) return;
+    if (NM.q !== q) { NM.q = q; NM.all = false; }
     if (!q || S.cur) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     // 地名は大きな区域(親区域)の名前に入っているので、親区域と、その中の小さな区域も探す
-    var hitN = function (x) { return String(x.areaName).replace(/[\s　]/g, '').toLowerCase().indexOf(q) >= 0; }, kids = mapAreas(), has = {}, pHit = {}; kids.forEach(function (x) { if (x.parentId) has[x.parentId] = 1; });
+    var hitN = function (x) { return nmKey(x.areaName).indexOf(q) >= 0; }, kids = mapAreas(), has = {}, pHit = {}, ids = {}; kids.forEach(function (x, i) { ids[x.areaId] = i + 1; if (x.parentId) has[x.parentId] = 1; });
     var list = S.areas.filter(function (x) { if (x.isParent && has[x.areaId] && hitN(x)) { pHit[x.areaId] = 1; return true; } return false; });
     list = list.concat(kids.filter(function (x) { return hitN(x) || pHit[x.parentId]; })).slice(0, 40);
-    box.innerHTML = list.length ? list.map(function (x) { var pa = x.parentId && areaById(x.parentId); return '<button data-act="hdrPick" data-v="' + esc(x.areaId) + '">' + esc(x.areaName) + (x.isParent ? '<small>(大きな区域をまとめて開く)</small>' : (pa ? '<small>' + esc(pa.areaName) + '</small>' : '')) + '</button>'; }).join('') : '<div class="none">該当する区域がありません。</div>';
-    box.classList.remove('hidden');
+    var bl = nmFind(q, ids), cut = bl.length && !NM.all && list.length > 5 ? 3 : list.length, note = function (t) { return '<div class="none">' + esc(t) + '</div>'; }, sub = function (x) { var pa = x.parentId && areaById(x.parentId); return pa ? pa.areaName : ''; };
+    var h = list.slice(0, cut).map(function (x) { return '<button data-act="hdrPick" data-v="' + esc(x.areaId) + '">' + esc(x.areaName) + (x.isParent ? '<small>(大きな区域をまとめて開く)</small>' : (sub(x) ? '<small>' + esc(sub(x)) + '</small>' : '')) + '</button>'; }).join('');
+    if (h && bl.length) h = '<div class="hsec">区域</div>' + h; if (cut < list.length) h += '<button class="more" data-act="hdrMore">ほかの区域も見る(あと' + (list.length - cut) + '件)</button>';
+    if (bl.length) h += '<div class="hsec">建物</div>' + bl.slice(0, 40).map(function (x) { var a = areaById(x.a); return '<button data-act="hdrBld" data-v="' + esc(x.a) + '" data-b="' + esc(x.i) + '">' + esc(x.n) + '<small>' + esc(a.areaName + (sub(a) ? ' ' + sub(a) : '')) + '</small></button>'; }).join('') + (bl.length > 40 ? note('ほかに' + (bl.length - 40) + '件あります。文字を足すと絞れます。') : '');
+    else if (!NM.l && NM.busy) h += note('建物の名前を読み込んでいます…'); else if (!NM.l && !S.online) h += note('建物の名前は、電波のあるところで一度検索すると、圏外でも探せます。'); else if (!h) h = note(NM.l ? '該当する区域・建物がありません。' : '該当する区域がありません。');
+    box.innerHTML = h; box.classList.remove('hidden');
   }
+
 
 
   // 建物の部屋を階ごとに分けて、表示する順に並べる: [{ floor: '1', rooms: [...] }, …]。階は数の順(数でない階・「不明」は後ろ)。
@@ -2146,6 +2171,18 @@
     map.setView([la, ln], Math.max(map.getZoom(), 19), { animate: false });
     try { var sh = $('#sheet'), m = map.getContainer().getBoundingClientRect(), vx = m.width / 2, vy = (70 + m.height) / 2; if (!sh.classList.contains('hidden')) { var s = sh.getBoundingClientRect(); if (s.width > m.width * 0.7) vy = Math.max(110, (70 + s.top - m.top) / 2); else if (s.left - m.left < m.width * 0.3) vx = (s.right - m.left + m.width) / 2; else vx = (s.left - m.left) / 2; } var q = map.containerPointToLatLng([m.width - vx, m.height - vy]); map.setView([q.lat, q.lng], map.getZoom(), { animate: false }); } catch (e) {}
   }
+  function focusBld(areaId, b) { // 建物の詳細を開き、見えている範囲の真ん中に映して、丸で囲む(20秒)
+    openBuilding(b.buildingId); lookAt(Number(b.lat), Number(b.lng)); var l = shapeMode() && bldLL(areaId, b), px = 0, c = [Number(b.lat), Number(b.lng)];
+    if (l) try { var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; l.forEach(function (p) { p[0].forEach(function (q) { x0 = Math.min(x0, q[1]); x1 = Math.max(x1, q[1]); y0 = Math.min(y0, q[0]); y1 = Math.max(y1, q[0]); }); }); c = [(y0 + y1) / 2, (x0 + x1) / 2]; var u = map.latLngToContainerPoint([y0, x0]), v = map.latLngToContainerPoint([y1, x1]); px = Math.sqrt((u.x - v.x) * (u.x - v.x) + (u.y - v.y) * (u.y - v.y)) + 20; } catch (e) {}
+    repMark(c[0], c[1], px);
+  }
+  // 検索から建物を開く。pid: 建物のID(一覧では先頭の10文字だけ)
+  SADO.showBuilding = function (areaId, pid) {
+    var a = areaById(areaId); if (!a) return Promise.resolve(false); closePanels();
+    return selectArea(areaId).then(function () { if (!isCur(areaId) || !S.data[areaId]) return false; return new Promise(function (ok) { setTimeout(function () { // 区域の全体を映し終わってから、建物に寄る
+      if (!isCur(areaId)) { ok(false); return; } var b = S.data[areaId].buildings.filter(function (x) { return String(x.buildingId).indexOf(pid) === 0; })[0];
+      if (b && b.lat != null && b.lat !== '') focusBld(areaId, b); else { NM.at = 0; toast(b ? 'この建物は、場所が登録されていません。' : 'この建物は、今はこの区域にありません(削除されたか、別の区域に移りました)。', 5000); if (b) openBuilding(b.buildingId); } ok(!!b); }, 300); }); });
+  };
   SADO.showReport = function (r) {
     var a = areaById(r.areaId), bid = String(r.buildingId || ''), has = r.lat !== '' && r.lat != null && r.lng !== '' && r.lng != null; if (!a) { toast('この区域は、今はありません(削除されたか、非表示です)。', 4000); return Promise.resolve(false); }
     if (S.edit) { toast('編集モードを終了してから、もう一度押してください。', 4000); return Promise.resolve(false); }
@@ -2156,9 +2193,7 @@
         if (!isCur(a.areaId)) { ok(false); return; }
         var b = bid && S.data[a.areaId].buildings.filter(function (x) { return x.buildingId === bid; })[0];
         if (b && b.lat != null && b.lat !== '') {
-          openBuilding(bid); lookAt(Number(b.lat), Number(b.lng)); var l = shapeMode() && bldLL(a.areaId, b), px = 0, c = [Number(b.lat), Number(b.lng)];
-          if (l) try { var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; l.forEach(function (p) { p[0].forEach(function (q) { x0 = Math.min(x0, q[1]); x1 = Math.max(x1, q[1]); y0 = Math.min(y0, q[0]); y1 = Math.max(y1, q[0]); }); }); c = [(y0 + y1) / 2, (x0 + x1) / 2]; var u = map.latLngToContainerPoint([y0, x0]), v = map.latLngToContainerPoint([y1, x1]); px = Math.sqrt((u.x - v.x) * (u.x - v.x) + (u.y - v.y) * (u.y - v.y)) + 20; } catch (e) {}
-          repMark(c[0], c[1], px);
+          focusBld(a.areaId, b);
         } else if (has) { closeSheet(true); lookAt(Number(r.lat), Number(r.lng)); repMark(Number(r.lat), Number(r.lng)); toast('この建物は、今はこの区域にありません(削除されたか、別の区域に移りました)。報告したときの場所を示しています。', 6000); }
         else toast('この建物は、今はこの区域にありません(削除されたか、別の区域に移りました)。', 5000);
         ok(true);
@@ -2302,7 +2337,7 @@
         break;
       case 'navClose': closePanels(); break;
       case 'menuHome': $('#admin').classList.add('hidden'); closeSheet(true); $('#home').classList.add('hidden'); openMenu('home'); break;
-      case 'searchToggle': document.body.classList.toggle('search-open'); if (document.body.classList.contains('search-open')) { var hq = $('#hdrQ'); if (hq) hq.focus(); } break;
+      case 'searchToggle': document.body.classList.toggle('search-open'); if (document.body.classList.contains('search-open')) { nmLoad(); var hq = $('#hdrQ'); if (hq) hq.focus(); } break;
       case 'menuTab': SADO.menuTab = v; renderMenu(); break;
       case 'homeCat': S.homeCat = v; S.homeParent = null; S.homeQ = ''; renderHome(); break;
       case 'homeBack': S.homeCat = null; S.homeParent = null; renderHome(); break;
@@ -2349,6 +2384,8 @@
       case 'clearCache': clearCache(); break;
       case 'prefUi': setPref('ui', v); renderMenuBody(); break;
       case 'prefTheme': setPref('theme', v); renderMenuBody(); break;
+      case 'hdrMore': NM.all = true; hdrSearch(); break;
+      case 'hdrBld': var hb = t.getAttribute('data-b'); $('#hdrQ').value = ''; $('#hdrQ').blur(); hdrSearch(); SADO.showBuilding(v, hb); break;
       case 'hdrPick': $('#hdrQ').value = ''; hdrSearch(); var pk = areaById(v); if (pk && pk.isParent) selectParent(v); else selectArea(v); break;
       case 'layerToggle': openLayerPicker(); break;
       case 'layerPick': S.tileOverride = v; var lmd = document.getElementById('modal'); if (lmd) lmd.parentNode.removeChild(lmd); var tdn = tileDef(v); if (tileLayer && tileLayer.setUrl) { setTile(tdn); } break;
@@ -2407,7 +2444,7 @@
     else if (t.id === 'bMemo') patchBuilding(S.sheetBid, { buildingMemo: t.value });
   });
   document.addEventListener('input', function (ev) { if (ev.target.id === 'handOp') { H.op = Math.max(0.1, Math.min(1, (Number(ev.target.value) || 70) / 100)); var ov = $('#handOpV'), hc = $('#handCBtn .hcur'); if (ov) ov.textContent = Math.round(H.op * 100) + '%'; if (hc) hc.style.background = handRgba(H.color, H.op); return; } // 手書きメモの線の濃さ(窓は作り直さない。つまみを動かしている途中で切れないように)
-    if (ev.target.id === 'hdrQ') hdrSearch(); else if (ev.target.id === 'rpText') { R.text = ev.target.value; var c = $('#rpCnt'); if (c) c.textContent = R.text.length + '文字'; } });
+    if (ev.target.id === 'hdrQ') { nmLoad(); hdrSearch(); } else if (ev.target.id === 'rpText') { R.text = ev.target.value; var c = $('#rpCnt'); if (c) c.textContent = R.text.length + '文字'; } });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target && (ev.target.id === 'loginPw' || ev.target.id === 'loginId')) doLogin(); });
 
   SADO.goHome = goHome; SADO.selectArea = selectArea; SADO.openBuilding = openBuilding; SADO.refreshBootstrap = refreshBootstrap; SADO.renderMenu = renderMenu;
