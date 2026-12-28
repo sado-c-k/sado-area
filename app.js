@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var S = { token: null, user: null, settings: null, areas: [], data: {}, geo: {}, frames: null, cur: null, online: navigator.onLine !== false, pending: 0, pub: null, mapReady: false, sheetBid: null };
-  var APP_VER = 'v192'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
+  var APP_VER = 'v193'; // 画面の版(sw.js の VERSION・index.html の ?v= と同じ番号にする)
   var map, tileLayer, frameLayer, bLayer, posMarker, watchId = null, bShapes = {}, bPins = {}, bLabels = {};
   var SADO = window.SADO = { S: S, esc: esc, $: $ };
 
@@ -158,6 +158,8 @@
     var th = p.theme || 'auto', dark = th === 'dark' || (th === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   }
+  // 「端末に合わせる」のとき、開いたまま端末がダーク・ライトに変わったら、その場で合わせる
+  try { var mqDark = window.matchMedia('(prefers-color-scheme: dark)'), onDark = function () { applyPrefs(getPrefs()); }; if (mqDark.addEventListener) mqDark.addEventListener('change', onDark); else if (mqDark.addListener) mqDark.addListener(onDark); } catch (e) {}
   // 端末の好み(文字の大きさ・テーマなど)。中身が変わっていなければ、読み直し(JSONの解析)をしない。呼んだ側が書き換えても困らないよう、写しを返す
   var prefC = { raw: null, obj: {} };
   function getPrefs() {
